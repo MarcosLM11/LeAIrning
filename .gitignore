@@ -1,0 +1,14 @@
+# Maven (cualquier microservicio)
+target/
+
+# Logs
+*.log
+
+# IDE
+*.iml
+
+# SO
+.DS_Store
+
+# Secretos locales
+.env
