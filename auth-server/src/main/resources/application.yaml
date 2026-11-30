@@ -1,6 +1,37 @@
 server:
-  port: 8083
+  port: 9000
 
 spring:
   application:
     name: auth-server
+  datasource:
+    url: jdbc:postgresql://localhost:5432/auth_db
+    username: auth
+    password: auth
+  jpa:
+    hibernate:
+      ddl-auto: none
+  security:
+    # Usuario de prueba (solo desarrollo). Los usuarios reales vendrán de la BD.
+    user:
+      name: dani
+      password: "{noop}dani"
+    oauth2:
+      authorizationserver:
+        issuer: http://localhost:9000
+        client:
+          leairning-bff:
+            require-proof-key: true
+            registration:
+              client-id: leairning-bff
+              client-secret: "{noop}dev-secret"
+              client-authentication-methods:
+                - client_secret_basic
+              authorization-grant-types:
+                - authorization_code
+                - refresh_token
+              redirect-uris:
+                - http://localhost:8080/login/oauth2/code/leairning-bff
+              scopes:
+                - openid
+                - profile
