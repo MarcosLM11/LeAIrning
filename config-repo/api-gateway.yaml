@@ -1,19 +1,4 @@
 spring:
-  security:
-    oauth2:
-      client:
-        registration:
-          leairning-bff:
-            provider: leairning
-            client-id: leairning-bff
-            client-secret: dev-secret
-            authorization-grant-type: authorization_code
-            client-authentication-method: client_secret_basic
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
-            scope: openid,profile
-        provider:
-          leairning:
-            issuer-uri: http://localhost:9000
   cloud:
     gateway:
       server:
@@ -22,11 +7,3 @@ spring:
             locator:
               enabled: true
               lower-case-service-id: true
-          routes:
-            # Ruta de prueba: reenvía el access token al /userinfo del auth-server.
-            - id: userinfo-test
-              uri: http://localhost:9000
-              predicates:
-                - Path=/userinfo
-              filters:
-                - TokenRelay=
