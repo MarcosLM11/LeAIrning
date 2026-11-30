@@ -413,8 +413,8 @@ public final class NotebookDTOs {
 ```java
 package dev.marcos.notebookservice.notebook;
 
-import dev.marcos.notebookservice.notebook.dto.NotebookDTOs.NotebookRequest;
-import dev.marcos.notebookservice.notebook.dto.NotebookDTOs.NotebookResponse;
+import dev.marcos.notebookservice.notebook.NotebookDTOs.NotebookRequest;
+import dev.marcos.notebookservice.notebook.NotebookDTOs.NotebookResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

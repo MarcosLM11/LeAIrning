@@ -1,20 +1,17 @@
 package dev.marcos.notebookservice.notebook;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 @Service
+@RequiredArgsConstructor
 class NotebookService {
 
     private final NotebookRepository repository;
-
-    NotebookService(NotebookRepository repository) {
-        this.repository = repository;
-    }
 
     @Transactional(readOnly = true)
     List<Notebook> findAll(String ownerId) {
