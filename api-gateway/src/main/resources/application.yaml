@@ -4,9 +4,49 @@ server:
 spring:
   application:
     name: api-gateway
-
   config:
-    import: "optional:configserver:http://localhost:8081"
+    import: "optional:configserver:${CONFIG_URL:http://localhost:8081}"
+  security:
+    oauth2:
+      client:
+        registration:
+          leairning-bff:
+            provider: leairning
+            client-id: leairning-bff
+            client-secret: dev-secret
+            authorization-grant-type: authorization_code
+            client-authentication-method: client_secret_basic
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: openid,profile
+        provider:
+          leairning:
+            # la abre el navegador: siempre localhost
+            authorization-uri: http://localhost:9000/oauth2/authorize
+            # las llama el gateway: auth-server dentro de Compose
+            token-uri: ${AUTH_INTERNAL_URL:http://localhost:9000}/oauth2/token
+            jwk-set-uri: ${AUTH_INTERNAL_URL:http://localhost:9000}/oauth2/jwks
+            user-info-uri: ${AUTH_INTERNAL_URL:http://localhost:9000}/userinfo
+            user-name-attribute: sub
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            # Ruta de prueba: reenvía el access token al /userinfo del auth-server.
+            - id: userinfo-test
+              uri: ${AUTH_INTERNAL_URL:http://localhost:9000}
+              predicates:
+                - Path=/userinfo
+              filters:
+                - TokenRelay=
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8082/eureka/}
+  instance:
+    prefer-ip-address: true
 
 management:
   endpoints:
