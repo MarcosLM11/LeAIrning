@@ -12,5 +12,5 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /src/target/*.jar app.jar
 USER leairning
-EXPOSE 8081
+EXPOSE 8888
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

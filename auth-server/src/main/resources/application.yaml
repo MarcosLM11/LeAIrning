@@ -12,10 +12,6 @@ spring:
     hibernate:
       ddl-auto: none
   security:
-    # Usuario de prueba (solo desarrollo). Los usuarios reales vendrán de la BD.
-    user:
-      name: dani
-      password: "{noop}dani"
     oauth2:
       authorizationserver:
         issuer: http://localhost:9000
