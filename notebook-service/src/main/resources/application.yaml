@@ -1,0 +1,31 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: notebook-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/notebook_db
+    username: notebook
+    password: notebook
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # emisor que lleva el token (lo ve el navegador)
+          issuer-uri: http://localhost:9000
+          # claves: se piden por la red interna, sin discovery
+          jwk-set-uri: ${AUTH_INTERNAL_URL:http://localhost:9000}/oauth2/jwks
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true

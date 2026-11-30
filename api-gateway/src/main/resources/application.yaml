@@ -5,7 +5,7 @@ spring:
   application:
     name: api-gateway
   config:
-    import: "optional:configserver:${CONFIG_URL:http://localhost:8081}"
+    import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
   security:
     oauth2:
       client:
@@ -33,18 +33,17 @@ spring:
       server:
         webflux:
           routes:
-            # Ruta de prueba: reenvía el access token al /userinfo del auth-server.
-            - id: userinfo-test
-              uri: ${AUTH_INTERNAL_URL:http://localhost:9000}
+            - id: notebook-service
+              uri: lb://notebook-service
               predicates:
-                - Path=/userinfo
+                - Path=/api/v1/notebooks/**
               filters:
                 - TokenRelay=
 
 eureka:
   client:
     service-url:
-      defaultZone: ${EUREKA_URL:http://localhost:8082/eureka/}
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: true
 

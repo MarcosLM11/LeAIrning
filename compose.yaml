@@ -10,6 +10,7 @@ services:
     ports: ["5432:5432"]
     volumes:
       - pgdata:/var/lib/postgresql
+      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auth -d auth_db"]
       interval: 5s
@@ -30,18 +31,18 @@ services:
       SPRING_CLOUD_CONFIG_SERVER_NATIVE_SEARCH_LOCATIONS: file:/config-repo
     volumes:
       - ./config-repo:/config-repo:ro
-    ports: ["8081:8081"]
+    ports: ["8888:8888"]
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8888/actuator/health"]
       interval: 5s
       retries: 20
 
   discovery-server:
     build: ./discovery-server
     restart: unless-stopped
-    ports: ["8082:8082"]
+    ports: ["8761:8761"]
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
       interval: 5s
       retries: 20
 
@@ -59,19 +60,37 @@ services:
       interval: 5s
       retries: 20
 
+  notebook-service:
+    build: ./notebook-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notebook_db
+      EUREKA_URL: http://discovery-server:8761/eureka/
+      AUTH_INTERNAL_URL: http://auth-server:9000
+    depends_on:
+      postgres: { condition: service_healthy }
+      discovery-server: { condition: service_healthy }
+      auth-server: { condition: service_healthy }
+    ports: ["8082:8082"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+      interval: 5s
+      retries: 20
+
   api-gateway:
     build: ./api-gateway
     restart: unless-stopped
     environment:
-      CONFIG_URL: http://config-server:8081
+      CONFIG_URL: http://config-server:8888
       SPRING_DATA_REDIS_HOST: redis
-      EUREKA_URL: http://discovery-server:8082/eureka/
+      EUREKA_URL: http://discovery-server:8761/eureka/
       AUTH_INTERNAL_URL: http://auth-server:9000
     depends_on:
       redis: { condition: service_healthy }
       config-server: { condition: service_healthy }
       discovery-server: { condition: service_healthy }
       auth-server: { condition: service_healthy }
+      notebook-service: { condition: service_healthy }
     ports: ["8080:8080"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
