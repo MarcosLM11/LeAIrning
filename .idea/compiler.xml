@@ -10,7 +10,7 @@
         <module name="config-server" />
         <module name="discovery-server" />
       </profile>
-      <profile name="Annotation profile for notebook-service" enabled="true">
+      <profile name="Annotation profile for source-service" enabled="true">
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
@@ -18,6 +18,7 @@
           <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/1.18.48/lombok-1.18.48.jar" />
         </processorPath>
         <module name="notebook-service" />
+        <module name="source-service" />
         <module name="auth-server" />
       </profile>
     </annotationProcessing>
@@ -29,6 +30,7 @@
       <module name="config-server" options="-parameters" />
       <module name="discovery-server" options="-parameters" />
       <module name="notebook-service" options="-parameters" />
+      <module name="source-service" options="-parameters" />
     </option>
   </component>
 </project>
