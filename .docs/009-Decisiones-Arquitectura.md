@@ -2,7 +2,7 @@
 
 Issue: #21 (fase #7). Riesgo low, tipo docs. **Aprobación humana obligatoria, sin automerge.**
 
-**Estado: APROBADA por el usuario (2026-12-01).** Literal: «sí, descarta el starter y apruebo la spec 008» (hoy 009). La implementación empieza cuando la #18 esté fusionada en `main`.
+**Estado: APROBADA por el usuario (2026-12-01).** Literal: «sí, descarta el starter y apruebo la spec 008» (hoy 009). La #18 y la #19 ya están fusionadas en `main` y la rama parte de ellas.
 
 Objetivo: que `.docs/LeAIrning-Documento-de-Arquitectura.md` (en adelante, «el documento»), `AGENTS.md` y `.docs/Practicas-Java.md` no se contradigan entre sí ni con el código, con **un ADR por decisión** (un fichero MADR en `.docs/adr/`, decisión 13) y las issues afectadas actualizadas. Solo se toca documentación: los refactors que salgan de aquí tienen su propia issue.
 
@@ -19,7 +19,7 @@ Cada paso termina con una **Comprobación**. No pases al siguiente si falla.
 Interpretación aplicada en esta spec:
 - **5:** firme, sin POM padre ni BOM general (no es «ya se añadirá»). **El starter de seguridad compartido (`leairning-starter-security`) también se descarta, sin issue nueva**: `SecurityConfig` se repite en cada resource server. #26 se cierra entera como «not planned», como prevé la propia issue.
 - **13 = B:** un fichero MADR por ADR en `.docs/adr/`.
-- **14 = B:** «la feature» es la #18, donde el usuario aprobó la opción A de la spec 006: volver a `config-repo/` y `docker/`, sin punto. La #21 se fusiona **después** de la #18.
+- **14 = B:** «la feature» es la #18, donde el usuario aprobó la opción A de la spec 008 (`008-Rutas-Compose.md`): volver a `config-repo/` y `docker/`, sin punto. La #21 se fusiona **después** de la #18.
 
 La tabla de abajo conserva las opciones originales. La opción **A** era la recomendada.
 
@@ -38,7 +38,7 @@ La tabla de abajo conserva las opciones originales. La opción **A** era la reco
 | 11 | Puerto de gestión | §7.1: Actuator en el puerto `+1000` (p. ej. 9081). | Actuator en el mismo puerto HTTP. Los healthchecks de Compose usan `:<puerto>/actuator/health`. | **A)** El documento dice «mismo puerto, exposición mínima de endpoints». **B)** Implementar `management.server.port` en todos los servicios y en sus healthchecks. | **A, cambia el documento.** Una pieza menos, y `+1000` choca con puertos reales: 8082 + 1000 = 9082, cerca de 9000 (auth) y del 9100 del almacén. |
 | 12 | Web mínima en el MVP | §7.1 incluye `web-app`, pero §20 no la planifica. La entrega de la fase 1 («Subir un PDF y chatear con citas a la página exacta») implica una interfaz. | No hay web. | **A)** Incluirla: §20 añade «web-app mínima (cuadernos, fuentes, chat)» a la fase 1. #52, #53 y #54 entran en el MVP y E2E (#55) usa la web. **B)** Excluirla: E2E por HTTP, #52 a #54 pasan después del MVP y la entrega de la fase 1 se cumple «por API». | **A, cambia el documento (§20).** El roadmap ya la propone y sin ella no se puede enseñar la entrega de la fase 1. B tiene menos piezas, pero deja el portfolio sin demo visible. **Es la decisión con más impacto en las issues.** |
 | 13 | Dónde va la documentación y los ADRs | §15.1 y §15.4: `docs/`, el documento en `docs/architecture/reference.md`, ADRs en `docs/adr/NNNN-titulo.md` (MADR). | Todo en `.docs/` (`AGENTS.md`). No hay ficheros ADR: el índice está en §19. | **A)** Los ADRs son entradas en §19 (fila en §19.1 y un resumen corto). §15.1 apunta a `.docs/`. El sitio `docs/` de §15.4 queda como futuro. **B)** Un fichero MADR por ADR en `.docs/adr/`. **C)** Mover todo a `docs/` como dice §15. | **Elegida: B.** Cada ADR nuevo es `.docs/adr/NNNN-titulo.md` en formato MADR. §19.1 sigue siendo el índice y enlaza los ficheros. §15.1 apunta a `.docs/` y `.docs/adr/`, y el sitio `docs/` de §15.4 queda como futuro. Las ADR 001 a 016 se quedan en §19 (no se migran). |
-| 14 | Carpetas de configuración | §18: `config-repo/` e `infra/postgres/init/`, con `compose.yaml` en `infra/compose/`. | `.config-repo/` y `.docker/postgres/`, con `compose.yaml` en la raíz. La #18, en otra rama, arregla las rutas de Compose para que apunten a estas carpetas. | **A)** §18 describe `.config-repo/`, `.docker/` y `compose.yaml` en la raíz. **B)** Volver a `config-repo/` y `docker/` sin punto (la #18 cambiaría de enfoque). | **Elegida: B** (respondida en #18, opción A de la spec 006). §18 conserva `config-repo/` y describe `docker/postgres/` y `compose.yaml` en la raíz. **Depende de #18**: la #21 se fusiona después y se rebasa sobre ella. |
+| 14 | Carpetas de configuración | §18: `config-repo/` e `infra/postgres/init/`, con `compose.yaml` en `infra/compose/`. | `.config-repo/` y `.docker/postgres/`, con `compose.yaml` en la raíz. La #18, en otra rama, arregla las rutas de Compose para que apunten a estas carpetas. | **A)** §18 describe `.config-repo/`, `.docker/` y `compose.yaml` en la raíz. **B)** Volver a `config-repo/` y `docker/` sin punto (la #18 cambiaría de enfoque). | **Elegida: B** (respondida en #18, opción A de la spec 008). §18 conserva `config-repo/` y describe `docker/postgres/` y `compose.yaml` en la raíz. **Depende de #18**: la #21 se fusiona después y se rebasa sobre ella. |
 
 ---
 
@@ -75,7 +75,7 @@ La tabla de abajo conserva las opciones originales. La opción **A** era la reco
 - Cualquier refactor de código, Compose, CI o POM (cada decisión B o C abre su propia issue).
 - Crear `compose.ai.yaml` o `compose.observability.yaml`, la imagen `pgvector`, `buildx`, el POM padre o el BOM.
 - El sitio de documentación de §15.4 y el resto del vocabulario hexagonal en las secciones de servicios (§7.8 a §12: «puerto `ObjectStorage`», «adaptador»). Solo se reescriben §6.1, §6.5 y las reglas ArchUnit. Ver «Puntos a revisar».
-- Publicar `.docs/roadmap.md`: no está en `main`, está sin commit en `.worktrees/roadmap`.
+- Publicar `.docs/roadmap.md`: ya está en `main` (no lo toca esta issue).
 - Arreglar las rutas de Compose y renombrar `.config-repo/` y `.docker/` (es la #18).
 - Migrar ADR-001 a ADR-016 de §19 a ficheros en `.docs/adr/`.
 
@@ -105,11 +105,11 @@ Busca en el documento los términos que dejan de valer, **excepto en §19**, por
 ```bash
 cd /Users/marcos/Documents/java/LeAIrning/.worktrees/21-adr-reconcile
 D=.docs/LeAIrning-Documento-de-Arquitectura.md
-PAT='Boot 4\.1|4\.1\.x|2025\.1|Spring AI 2\.0|AI\*\* \| 2\.0|Framework\*\* \| 7\.0|PostgreSQL 17|pg17|gateway-service|com\.leairning\.<|packages = "com\.leairning|ArchUnit|hexagonal \(Ports|MinIO|minio|Jib|\+1000|--profile|profiles:|compose-lite|compose-platform|[^.]docs/adr|docs/architecture/reference|\.config-repo|\.docker/|infra/postgres|infra/compose|leairning-bom|schemas/usuarios|schemas aislados'
+PAT='Boot 4\.1|4\.1\.x|2025\.1|Spring AI 2\.0|AI\*\* \| 2\.0|Framework\*\* \| 7\.0|PostgreSQL 17|pg17|gateway-service|com\.leairning\.<|packages = "com\.leairning|ArchUnit|hexagonal \(Ports|MinIO|[^o]minio|Jib|\+1000|--profile|profiles:|compose-lite|compose-platform|[^.]docs/adr|docs/architecture/reference|\.config-repo|\.docker/|infra/postgres|infra/compose|leairning-bom|schemas/usuarios|schemas aislados'
 awk '/^## 19\./{s=1} /^## 20\./{s=0} !s{print FNR": "$0}' "$D" | grep -E "$PAT" && echo FALLA || echo OK
 ```
 
-Nota: `com\.leairning\.<` y `packages = "com\.leairning` solo detectan paquetes Java. Los `ce_type` (`com.leairning.knowledge...`) se mantienen. `[^.]docs/adr` no confunde la ruta nueva `.docs/adr/` con la antigua `docs/adr/`.
+Nota: `[^o]minio` evita los falsos positivos de «dominio»/«Dominio» (con `minio` a secas el script nunca llegaría a `OK`). `com\.leairning\.<` y `packages = "com\.leairning` solo detectan paquetes Java. Los `ce_type` (`com.leairning.knowledge...`) se mantienen. `[^.]docs/adr` no confunde la ruta nueva `.docs/adr/` con la antigua `docs/adr/`.
 
 **Comprobación:** hoy imprime decenas de líneas y `FALLA`. Guarda la salida para la PR (`/before-and-after`).
 
@@ -206,7 +206,7 @@ Capas: controlador → servicio → repositorio. El controlador solo hace HTTP, 
 **Comprobación:**
 ```bash
 D=.docs/LeAIrning-Documento-de-Arquitectura.md
-grep -nE 'MinIO|PostgreSQL 17|pg17|schemas/usuarios' "$D"     # vacío
+grep -nE 'MinIO|PostgreSQL 17|pg17|schemas/usuarios' "$D"     # vacío; tras el Paso 9 solo quedan las filas ADR-011 (antes de 9.2), ADR-022 y ADR-023 de §19.1
 grep -nE 'almacén S3 S3|el el almacén' "$D"                   # vacío (restos de la sustitución)
 ```
 
@@ -349,7 +349,7 @@ grep -n '.docs/adr/' AGENTS.md                                        # 1 línea
 | `0027-actuator-mismo-puerto.md` | 11 | Actuator en el mismo puerto, exposición mínima | Puerto de gestión `+1000` |
 | `0028-web-en-el-mvp.md` | 12 | Web mínima en el MVP (cuadernos, fuentes, chat) | MVP solo por API, web después |
 | `0029-adrs-en-ficheros-madr.md` | 13 | Documentación en `.docs/`; un fichero MADR por ADR en `.docs/adr/`; las ADR 001 a 016 siguen en §19 | ADRs como entradas de §19; mover todo a `docs/` |
-| `0030-carpetas-config-repo-docker.md` | 14 | `config-repo/` y `docker/` sin punto, `compose.yaml` en la raíz (decidido en #18, spec 006) | `.config-repo/` y `.docker/`; `infra/postgres/init/` e `infra/compose/` de §18 |
+| `0030-carpetas-config-repo-docker.md` | 14 | `config-repo/` y `docker/` sin punto, `compose.yaml` en la raíz (decidido en #18, spec 008) | `.config-repo/` y `.docker/`; `infra/postgres/init/` e `infra/compose/` de §18 |
 
 **9.2** §19.1. La fila de ADR-003 pasa a ser:
 
@@ -412,7 +412,7 @@ La PR usa la plantilla y pega la salida del Paso 1 antes y después. En el check
 ## Checklist final
 
 - [x] Spec aprobada por el usuario (2026-12-01), starter de seguridad descartado.
-- [ ] #18 fusionada y rama rebasada antes de implementar.
+- [x] #18 fusionada y rama rebasada antes de implementar.
 - [ ] El script del Paso 1: `FALLA` antes y `OK` después, con las dos salidas en la PR.
 - [ ] Versiones del documento = versiones de los `pom.xml` (Boot 4.2.x, Cloud 2026.0.x) + Spring AI 2.1.x.
 - [ ] 14 ficheros MADR en `.docs/adr/` (0017 a 0030) indexados en §19.1; ADR-003 y ADR-013 sustituidas.
@@ -428,7 +428,9 @@ La PR usa la plantilla y pega la salida del Paso 1 antes y después. En el check
 - **Compatibilidad Spring Cloud 2026.0 con Boot 4.2:** no se ha contrastado con la matriz oficial (context7 no tiene `spring-cloud-release`). La única prueba es que los seis módulos compilan con esa combinación. No se cita nombre clave del tren.
 - **Spring AI 2.1.0 GA:** la relación con Boot 4.2 está verificada en el README y en la guía de actualización con context7. La fecha de la GA (20-11-2026) viene del blog de spring.io, citado por quien llama; no la he abierto.
 - **`pgvector/pgvector:pg18` multiarquitectura:** comprobado por quien llama, no en esta spec.
-- **URL de RustFS en §23:** no verificada.
+- **URL de RustFS en §23:** responde HTTP 200 (comprobado con `curl -I` el 2026-12-01); el contenido no se ha revisado.
+- **Cambios de implementación no listados en los pasos** (mismas decisiones, para que el documento no se contradiga): nota de §6.3 «schema + usuario» → «base de datos y usuario» (decisión 8); `pgvector/pgvector:pg17` → `pg18` en el ejemplo de Testcontainers de §16 (decisión 7, lo exige la comprobación del Paso 5); fila «Orquestación» de §5.2 «Docker Compose (perfiles)» → «ficheros combinables con `-f`» (decisión 9); `pg_dump` «por schema» → «por base de datos» en §17.5 (decisión 8); en §16, la capa de arquitectura pierde ArchUnit y «reglas hexagonales»; el nodo `MINIOM` de §14 pasa a `S3M`.
+- **Restos no tocados:** «arquitectura hexagonal» en la tabla de objetivos de §1 y «adapter/out/ai» en §21 (vocabulario fuera de alcance); «Monorepo, BOM, starters» en la fase 0 del gantt de §20 (historia del roadmap).
 - **Seguridad, fuera de alcance:** `api-gateway/src/main/resources/application.yaml` expone `management.endpoints.web.exposure.include: health,env`. `env` puede mostrar configuración sensible. ADR-027 dice «exposición mínima»: conviene abrir una issue para quitar `env`.
 - **Vocabulario hexagonal restante** en §7 a §12 («puerto `ObjectStorage`», «puerto `VectorIndex`», «adaptador»): no se reescribe (fuera de alcance). Con ADR-020 son conceptos, no paquetes.
 - **MapStruct** (§5.1) no aparece en `Practicas-Java.md`. No es una decisión de la issue; queda como posible contradicción menor.

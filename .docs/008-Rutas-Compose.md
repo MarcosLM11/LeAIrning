@@ -1,4 +1,4 @@
-# 006 · Rutas de Compose y config-server
+# 008 · Rutas de Compose y config-server
 
 Objetivo: que `compose.yaml` y `config-server` vuelvan a encontrar el repositorio de configuración y el script de Postgres, y que los documentos 001–005 citen rutas reales. Issue #18 (bug, riesgo high, size:S).
 
