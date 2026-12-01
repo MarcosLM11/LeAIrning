@@ -43,6 +43,7 @@ Una línea de resultado; el detalle va a ficheros (`.factory/jobs/<id>/`).
 ## Entorno
 
 - Sin `java` ni `mvn` en el `PATH`: JDK 27 en `~/Library/Java/JavaVirtualMachines/liberica-27.0.1.1`, Maven en `~/.m2/wrapper/dists/apache-maven-3.10.2-bin/*/apache-maven-3.10.2/bin/mvn`.
+- Gate en local: `JAVA_HOME=<JDK 27> MVN=<ruta a mvn> .factory/bin/checks.sh`.
 - Módulos Maven independientes, sin POM padre: `mvn -f <modulo>/pom.xml verify`.
 - Puertos: gateway 8080, notebook-service 8082, source-service 8083, config-server 8888, discovery-server 8761, auth-server 9000, almacén S3 9100/9101.
 - Las pruebas HTTP contra el login deben enviar `Accept: text/html,application/xhtml+xml,*/*;q=0.8`; con `application/json` primero, el login no vuelve a la petición original.
