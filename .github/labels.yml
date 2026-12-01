@@ -1,0 +1,22 @@
+# Labels como código. Sincronizar con: gh label create/edit, o una Action (p. ej. EndBug/label-sync).
+- {name: factory,          color: "5319e7", description: "Entra a la fábrica"}
+- {name: needs-triage,     color: "ededed", description: "Pendiente de triage"}
+- {name: "type:feature",   color: "0e8a16", description: ""}
+- {name: "type:bug",       color: "d73a4a", description: ""}
+- {name: "type:improvement", color: "1d76db", description: ""}
+- {name: "type:refactor",  color: "c5def5", description: ""}
+- {name: "type:docs",      color: "0075ca", description: ""}
+- {name: "type:chore",     color: "cfd3d7", description: ""}
+- {name: needs-info,       color: "fbca04", description: "Falta información"}
+- {name: ready,            color: "0e8a16", description: "Lista para construir"}
+- {name: in-progress,      color: "fef2c0", description: "Un agente la tiene"}
+- {name: in-review,        color: "bfdadc", description: ""}
+- {name: needs-human,      color: "b60205", description: "Requiere decisión humana"}
+- {name: blocked,          color: "000000", description: ""}
+- {name: "risk:low",       color: "c2e0c6", description: ""}
+- {name: "risk:medium",    color: "fef2c0", description: ""}
+- {name: "risk:high",      color: "f9d0c4", description: ""}
+- {name: "size:S",         color: "ededed", description: ""}
+- {name: "size:M",         color: "ededed", description: ""}
+- {name: "size:L",         color: "ededed", description: "Dividir antes de construir"}
+- {name: triage-corrected, color: "e99695", description: "El triage se equivocó: input de mejora"}

@@ -1,0 +1,31 @@
+name: Improvement
+description: Improvement para la fábrica
+labels: ["type:improvement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: Problema o métrica que mejora}
+    validations: {required: true}
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Criterios de aceptación verificables
+      description: Comprobables por un test o un comando.
+    validations: {required: true}
+  - type: textarea
+    id: out-of-scope
+    attributes: {label: Fuera de alcance}
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Riesgo estimado
+      options: [low, medium, high]
+    validations: {required: true}
+  - type: textarea
+    id: how-to-test
+    attributes:
+      label: Cómo probarlo
+      description: Comandos o URLs.
+  - type: textarea
+    id: links
+    attributes: {label: Enlaces (diseño, docs)}

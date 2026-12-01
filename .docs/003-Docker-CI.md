@@ -3,7 +3,7 @@
 Objetivo: `docker compose up --build` levanta toda la infraestructura (Postgres, Redis, config-server, discovery-server, auth-server, api-gateway) y el login funciona en el navegador. Además, un workflow de GitHub Actions compila los cuatro módulos en cada PR.
 
 Decisiones:
-- **Sin perfiles:** ni de Compose ni de Spring `compose`. Las diferencias entre IDE y Docker se resuelven con **variables de entorno** que tienen como valor por defecto `localhost`. La única excepción es `native` en `config-server`, que Spring Cloud Config exige para leer de `config-repo/`.
+- **Sin perfiles:** ni de Compose ni de Spring `compose`. Las diferencias entre IDE y Docker se resuelven con **variables de entorno** que tienen como valor por defecto `localhost`. La única excepción es `native` en `config-server`, que Spring Cloud Config exige para leer de `../.config-repo`.
 - **Un `Dockerfile` por microservicio**, dentro de su carpeta, sin POM padre (los módulos son independientes).
 - **Sin Flyway ni usuarios reales todavía:** `dani/dani` se mantiene hasta implementar el registro de usuarios.
 - **CI:** solo `mvn verify`. Los módulos aún no tienen tests, así que de momento comprueba que compilan.
@@ -67,7 +67,7 @@ docker run --rm --entrypoint id leairning/config-server -u    # 1001
 
 Dentro de la red de Compose los servicios se llaman por nombre (`config-server`, `discovery-server`, `auth-server`), no por `localhost`. Cada URL que cambia se escribe como `${VARIABLE:valor-local}` en el YAML del servicio que la usa. Sin variable (IDE) vale `localhost`; en Compose se define la variable.
 
-> Estas URLs van en el YAML **local** del gateway, no en `config-repo/`: el config-server resuelve los `${...}` en el servidor y no con las variables del cliente.
+> Estas URLs van en el YAML **local** del gateway, no en `../.config-repo`: el config-server resuelve los `${...}` en el servidor y no con las variables del cliente.
 
 **2.1** Gateway: Eureka, endpoints OAuth2 y ruta de prueba. Se elimina `issuer-uri` y se declaran los endpoints a mano, para separar lo que abre el navegador (`localhost`) de lo que llama el contenedor del gateway (`auth-server`). Con `issuer-uri` haría *discovery* contra una URL que en el contenedor no existe. Efecto secundario bueno: el gateway deja de necesitar el auth-server levantado al arrancar.
 
@@ -134,14 +134,14 @@ management:
 
 **2.2** Deja en `config-repo` solo lo que no depende del entorno.
 
-`config-repo/application.yaml`
+`../.config-repo`
 
 ```yaml
 leairning:
   env: local
 ```
 
-`config-repo/api-gateway.yaml`
+`../.config-repo`
 
 ```yaml
 spring:

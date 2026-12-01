@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Uso: factory/bin/route <low|medium|high>  → política de revisión y autonomía.
+case "${1:-}" in
+  low)    echo "reviewers=code model=haiku  human=optional-automerge" ;;
+  medium) echo "reviewers=code,ux model=sonnet human=reviews-pr" ;;
+  high)   echo "reviewers=security,code model=opus human=mandatory" ;;
+  *) echo "uso: route <low|medium|high>" >&2; exit 1 ;;
+esac

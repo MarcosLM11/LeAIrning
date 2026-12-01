@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Genera factory/dashboard.html (HTML básico, sin JS) desde factory/jobs/*/job.json.
+# Uso: dashboard [--open] [--watch]   (--watch regenera cada 3 s; la página se recarga sola cada 5 s)
+set -euo pipefail
+F="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$F/dashboard.html"
+
+render() {
+  find "$F/jobs" -name job.json -exec cat {} + | jq -rs --arg now "$(date '+%F %T')" '
+    def idx: {intake:0,needs_clarification:0,spec:1,build:2,gate:3,review:4,approve:5,merge:6,merged:7}[.] // 0;
+    def pos: ([.history[].to | select(. != "needs_human" and . != "rejected")] | last) | idx;
+    def pr: if .pr and (.pr.url | startswith("https://"))
+            then "<a href=\"" + (.pr.url | @html) + "\">#" + (.pr.number | tostring) + "</a>"
+            else "-" end;
+    sort_by(.id) as $j |
+    "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"5\">",
+    "<title>Software Factory</title>",
+    "<style>body{font-family:sans-serif;margin:20px}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}table{border-collapse:collapse}.bad{color:#b00}.ok{color:#080}</style></head><body>",
+    "<h1>Software Factory</h1>",
+    ([$j[] | select(.stage != "merged" and .stage != "rejected")] | length) as $act |
+    ([$j[] | select(.stage == "needs_human")] | length) as $nh |
+    ([$j[] | select(.stage == "merged")] | length) as $mg |
+    ([$j[].cost.usd] | add // 0) as $usd |
+    (@html "<p>\($j|length) jobs · activos: \($act) · needs_human: \($nh) · merged: \($mg) · coste: $\($usd) · actualizado \($now)</p>"),
+    "<table><tr><th>Job</th><th>Progreso</th><th>Etapa</th><th>Riesgo</th><th>Ronda</th><th>Gate</th><th>Reviews</th><th>PR</th><th>Coste</th><th>Nota</th></tr>",
+    ($j[] | .round as $r |
+      (([.gate[] | select(.round == $r)] | last | .status) // "-") as $g |
+      ([.reviews[] | select(.round == $r) | "\(.role):\(.verdict)"] | join(" ")) as $rv |
+      "<tr><td>" + (.id|@html) + "</td><td><progress value=\"" + (pos|tostring) + "\" max=\"7\"></progress></td>"
+      + "<td class=\"" + (if .stage == "needs_human" or .stage == "rejected" then "bad" elif .stage == "merged" then "ok" else "" end) + "\">" + (.stage|@html) + "</td>"
+      + "<td>" + (.risk|@html) + "</td><td>" + (.round|tostring) + "</td>"
+      + "<td class=\"" + (if $g == "fail" then "bad" elif $g == "pass" then "ok" else "" end) + "\">" + $g + "</td>"
+      + "<td>" + ($rv|@html) + "</td><td>" + pr + "</td>"
+      + "<td>$" + (.cost.usd|tostring) + "</td><td>" + ((.needs_human // "")|@html) + "</td></tr>"),
+    "</table>",
+    (if ($j|length) == 0 then "<p>Sin jobs. Crea uno: <code>factory/bin/job new 1 low</code></p>" else empty end),
+    "</body></html>"' >"$OUT.tmp"
+  mv "$OUT.tmp" "$OUT"
+}
+
+render
+echo "$OUT"
+for a in "$@"; do
+  case "$a" in
+    --open)  open "$OUT" ;;
+    --watch) while sleep 3; do render; done ;;
+  esac
+done

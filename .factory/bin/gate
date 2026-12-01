@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Uso: factory/bin/gate <job-id>. Corre checks.sh y registra el resultado en el job.
+set -uo pipefail
+B="$(cd "$(dirname "$0")" && pwd)"
+id="${1:?job id}"
+round=$("$B/job" show "$id" | jq -r .round) || exit 1
+log="$B/../jobs/$id/logs/gate-$round.txt"
+if "$B/checks.sh" >"$log" 2>&1; then s=pass; else s=fail; fi
+"$B/job" gate "$id" "$s" "logs/gate-$round.txt" || exit 1
+tail -n 20 "$log"
+[[ $s == pass ]]

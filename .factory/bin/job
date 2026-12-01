@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# ÚNICO escritor de factory/jobs/<id>/job.json. Rechaza transiciones ilegales.
+# Uso: job new <issue#> [low|medium|high] | show <id> | move <id> <stage> [motivo]
+#      job gate <id> pass|fail [log] | review <id> <rol> pass|changes [fichero]
+#      job pr <id> <num> <url> | cost <id> <usd> <seg> | human-approve <id>
+set -euo pipefail
+JOBS="$(cd "$(dirname "$0")/../jobs" && pwd)"
+MAX_ROUNDS="${FACTORY_MAX_ROUNDS:-3}"
+
+die()  { echo "job: $*" >&2; exit 1; }
+file() { echo "$JOBS/$1/job.json"; }
+need() { [[ -f "$(file "$1")" ]] || die "job '$1' no existe"; }
+q()    { jq -r "$2" "$(file "$1")"; }
+save() { local id=$1 t; shift; t=$(mktemp); jq "$@" "$(file "$id")" >"$t" && mv "$t" "$(file "$id")"; }
+now()  { date -u +%FT%TZ; }
+go()   { save "$1" --arg to "$2" --arg at "$(now)" '.history += [{from:.stage,to:$to,at:$at}] | .stage=$to'; }
+count() { # id round jq-predicate-sobre-.reviews[]
+  jq --argjson r "$2" "[.reviews[]|select(.round==\$r and ($3))]|length" "$(file "$1")"; }
+
+move() {
+  local id=$1 to=$2 reason=${3:-} from round gs
+  from=$(q "$id" .stage); round=$(q "$id" .round)
+  [[ $from =~ ^(merged|rejected)$ ]] && die "job ya está $from"
+  case "$from>$to" in
+    intake\>rejected|intake\>needs_clarification|intake\>spec|needs_clarification\>intake|\
+    spec\>build|build\>gate|gate\>build|gate\>review|review\>build|review\>approve|\
+    approve\>build|approve\>merge|merge\>merged|*\>needs_human) ;;
+    *) die "transición ilegal $from -> $to" ;;
+  esac
+  gs=$(jq -r --argjson r "$round" '([.gate[]|select(.round==$r)]|last|.status) // ""' "$(file "$id")")
+  case "$from>$to" in
+    gate\>review)  [[ $gs == pass ]] || die "no hay review sin gate en verde (ronda $round)" ;;
+    gate\>build)   [[ $gs == fail ]] || die "gate>build solo tras gate fallido" ;;
+    review\>approve)
+      [[ $(count "$id" "$round" '.role!="approver"') -ge 1 ]] || die "no hay approve sin reviews de la ronda $round"
+      [[ $(count "$id" "$round" '.verdict=="changes"') -eq 0 ]] && : || die "hay reviews con cambios pendientes: vuelve a build" ;;
+    approve\>merge) [[ $(count "$id" "$round" '.role=="approver" and .verdict=="pass"') -ge 1 ]] || die "no hay merge sin approver pass" ;;
+    *\>needs_human) [[ -n $reason ]] || die "needs_human exige motivo"
+                    save "$id" --arg m "$reason" '.needs_human=$m' ;;
+  esac
+  if [[ $to == build && $from != spec ]]; then
+    round=$((round+1))
+    if (( round > MAX_ROUNDS )); then go "$id" needs_human; save "$id" '.needs_human="máx. rondas"'; echo "needs_human (máx. rondas)"; return; fi
+    save "$id" --argjson r "$round" '.round=$r'
+  fi
+  go "$id" "$to"
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+  new)
+    issue=${1:?issue#}; risk=${2:-medium}
+    [[ $risk =~ ^(low|medium|high)$ ]] || die "riesgo inválido"
+    id="$(date +%F)-$(printf %04d "$issue")"
+    [[ -e "$(file "$id")" ]] && die "job $id ya existe"
+    mkdir -p "$JOBS/$id"/{reviews,evidence,logs}
+    jq -n --arg id "$id" --argjson n "$issue" --arg risk "$risk" --arg at "$(now)" \
+      '{id:$id,issue:{number:$n},stage:"intake",round:1,risk:$risk,gate:[],reviews:[],pr:null,
+        cost:{usd:0,seconds:0},needs_human:null,history:[{from:null,to:"intake",at:$at}]}' >"$(file "$id")"
+    echo "$id" ;;
+  show)  need "$1"; cat "$(file "$1")" ;;
+  move)  need "$1"; move "$@" ;;
+  gate)
+    need "$1"; [[ $(q "$1" .stage) == gate ]] || die "el job no está en gate"
+    [[ ${2:-} =~ ^(pass|fail)$ ]] || die "gate: pass|fail"
+    save "$1" --arg s "$2" --arg l "${3:-}" '.gate += [{round:.round,status:$s,log:$l}]' ;;
+  review)
+    need "$1"; st=$(q "$1" .stage)
+    [[ ${3:-} =~ ^(pass|changes)$ ]] || die "review: pass|changes"
+    if [[ $2 == approver ]]; then [[ $st == approve ]] || die "approver solo en stage approve"
+    else [[ $st == review ]] || die "reviews solo en stage review"; fi
+    save "$1" --arg r "$2" --arg v "$3" --arg f "${4:-}" '.reviews += [{round:.round,role:$r,verdict:$v,file:$f}]' ;;
+  pr)    need "$1"; save "$1" --argjson n "$2" --arg u "$3" '.pr={number:$n,url:$u}' ;;
+  cost)  need "$1"; save "$1" --argjson u "$2" --argjson s "$3" '.cost.usd+=$u | .cost.seconds+=$s' ;;
+  human-approve)
+    need "$1"; [[ $(q "$1" .stage) == needs_human ]] || die "el job no está en needs_human"
+    save "$1" '.needs_human=null'; go "$1" merge ;;
+  *) sed -n '2,6p' "$0" >&2; exit 1 ;;
+esac

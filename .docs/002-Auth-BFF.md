@@ -140,7 +140,7 @@ Debe devolver JSON con `"issuer":"http://localhost:9000"` y los endpoints `autho
 
 **3.2** Registro del cliente OAuth2 y ruta de prueba con `TokenRelay`.
 
-`config-repo/api-gateway.yaml` (sustituye el contenido actual, mantiene el discovery locator):
+`../.config-repo` (sustituye el contenido actual, mantiene el discovery locator):
 
 ```yaml
 spring:

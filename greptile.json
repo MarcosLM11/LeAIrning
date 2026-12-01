@@ -1,0 +1,5 @@
+{
+  "strictness": 2,
+  "triggerOnUpdates": true,
+  "instructions": "Aplica docs/review-rules.md y docs/architecture.md. Comenta solo hallazgos bloqueantes salvo que haya pocos."
+}

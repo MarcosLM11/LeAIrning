@@ -1,0 +1,35 @@
+name: Feature
+description: Feature para la fábrica
+labels: ["type:feature", "needs-triage"]
+body:
+  - type: textarea
+    id: context
+    attributes: {label: Contexto / problema}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: Resultado esperado}
+    validations: {required: true}
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Criterios de aceptación verificables
+      description: Comprobables por un test o un comando.
+    validations: {required: true}
+  - type: textarea
+    id: out-of-scope
+    attributes: {label: Fuera de alcance}
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Riesgo estimado
+      options: [low, medium, high]
+    validations: {required: true}
+  - type: textarea
+    id: how-to-test
+    attributes:
+      label: Cómo probarlo
+      description: Comandos o URLs.
+  - type: textarea
+    id: links
+    attributes: {label: Enlaces (diseño, docs)}
