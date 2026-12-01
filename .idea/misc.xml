@@ -9,6 +9,7 @@
         <option value="$PROJECT_DIR$/discovery-server/pom.xml" />
         <option value="$PROJECT_DIR$/auth-server/pom.xml" />
         <option value="$PROJECT_DIR$/notebook-service/pom.xml" />
+        <option value="$PROJECT_DIR$/source-service/pom.xml" />
       </list>
     </option>
   </component>

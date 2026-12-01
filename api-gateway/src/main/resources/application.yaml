@@ -33,6 +33,12 @@ spring:
       server:
         webflux:
           routes:
+            - id: source-service
+              uri: lb://source-service
+              predicates:
+                - Path=/api/v1/notebooks/*/sources/**,/api/v1/sources/**
+              filters:
+                - TokenRelay=
             - id: notebook-service
               uri: lb://notebook-service
               predicates:
