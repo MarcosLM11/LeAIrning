@@ -24,6 +24,21 @@ services:
       interval: 5s
       retries: 10
 
+  s3:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: leairning
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?Falta S3_SECRET_KEY en .env}
+      # el navegador sube directo con la URL prefirmada desde el origen del gateway
+      RUSTFS_CORS_ALLOWED_ORIGINS: http://localhost:8080
+    ports: ["9100:9000", "9101:9001"]
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
+      interval: 5s
+      retries: 20
+
   config-server:
     build: ./config-server
     restart: unless-stopped
@@ -77,6 +92,28 @@ services:
       interval: 5s
       retries: 20
 
+  source-service:
+    build: ./source-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/source_db
+      LEAIRNING_NOTEBOOK_URL: http://notebook-service:8082
+      LEAIRNING_STORAGE_ENDPOINT: http://s3:9000
+      LEAIRNING_STORAGE_SECRET_KEY: ${S3_SECRET_KEY:?Falta S3_SECRET_KEY en .env}
+      EUREKA_URL: http://discovery-server:8761/eureka/
+      AUTH_INTERNAL_URL: http://auth-server:9000
+    depends_on:
+      postgres: { condition: service_healthy }
+      s3: { condition: service_healthy }
+      discovery-server: { condition: service_healthy }
+      auth-server: { condition: service_healthy }
+      notebook-service: { condition: service_healthy }
+    ports: ["8083:8083"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+      interval: 5s
+      retries: 20
+
   api-gateway:
     build: ./api-gateway
     restart: unless-stopped
@@ -91,6 +128,7 @@ services:
       discovery-server: { condition: service_healthy }
       auth-server: { condition: service_healthy }
       notebook-service: { condition: service_healthy }
+      source-service: { condition: service_healthy }
     ports: ["8080:8080"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
@@ -99,3 +137,4 @@ services:
 
 volumes:
   pgdata:
+  s3data:

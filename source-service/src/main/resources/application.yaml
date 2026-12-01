@@ -1,0 +1,42 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: source-service
+  
+  datasource:
+    url: jdbc:postgresql://localhost:5432/source_db
+    username: source
+    password: source
+  
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:9000
+          jwk-set-uri: ${AUTH_INTERNAL_URL:http://localhost:9000}/oauth2/jwks
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+leairning:
+  notebook-url: http://localhost:8082
+  storage:
+    # red interna: comprobar objetos y crear el bucket
+    endpoint: http://localhost:9100
+    # la ve el navegador: es el host que se firma en la URL prefirmada
+    public-endpoint: http://localhost:9100
+    access-key: leairning
+    secret-key: leairning-secret
+    bucket: leairning-sources
+    max-size: 50MB
+    url-ttl: 15m
