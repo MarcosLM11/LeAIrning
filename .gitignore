@@ -12,3 +12,6 @@ target/
 
 # Secretos locales
 .env
+
+# Estado de la factory (fuera de git)
+.factory/jobs/*/
