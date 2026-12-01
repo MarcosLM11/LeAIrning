@@ -8,10 +8,6 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        module: [config-server, discovery-server, auth-server, api-gateway, notebook-service, source-service]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -19,4 +15,4 @@ jobs:
           distribution: liberica
           java-version: "27"
           cache: maven
-      - run: mvn -B -f ${{ matrix.module }}/pom.xml verify
+      - run: .factory/bin/checks.sh
