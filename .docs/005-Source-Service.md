@@ -52,7 +52,7 @@ POSTGRES_PASSWORD=auth
 S3_SECRET_KEY=leairning-secret
 ```
 
-**1.3** `../.docker`: añade el usuario y la base de datos.
+**1.3** `docker/postgres/init-databases.sql`: añade el usuario y la base de datos.
 
 ```sql
 CREATE ROLE notebook LOGIN PASSWORD 'notebook';

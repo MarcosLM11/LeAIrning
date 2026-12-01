@@ -131,7 +131,7 @@ Login en http://localhost:8080/userinfo con `dani/dani` y con `ana/ana` (en una 
 
 ## Paso 3 · Base de datos `notebook_db`
 
-**3.1** `../.docker`: crea el usuario y la base de datos del servicio. Postgres ejecuta los scripts de `/docker-entrypoint-initdb.d` solo cuando el volumen está vacío.
+**3.1** `docker/postgres/init-databases.sql`: crea el usuario y la base de datos del servicio. Postgres ejecuta los scripts de `/docker-entrypoint-initdb.d` solo cuando el volumen está vacío.
 
 ```sql
 CREATE ROLE notebook LOGIN PASSWORD 'notebook';

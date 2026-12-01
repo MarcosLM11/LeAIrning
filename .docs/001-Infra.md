@@ -55,7 +55,7 @@ spring:
 
 **1.3** Crea la carpeta de configuración centralizada en la raíz del repo, con un fichero de prueba.
 
-`../.config-repo` (valores comunes a todos los servicios)
+`config-repo/application.yaml` (valores comunes a todos los servicios)
 
 ```yaml
 leairning:
@@ -227,9 +227,9 @@ Debe aparecer `"leairning.env"` con valor `local`. Si apagas el config-server y 
 </dependency>
 ```
 
-**5.2** Configura el cliente. Mueve esta parte a `../.config-repo` para que sea común a todos los servicios:
+**5.2** Configura el cliente. Mueve esta parte a `config-repo/application.yaml` para que sea común a todos los servicios:
 
-`../.config-repo`
+`config-repo/application.yaml`
 
 ```yaml
 leairning:
@@ -251,7 +251,7 @@ Arranca el gateway y abre http://localhost:8082: aparece `API-GATEWAY` con estad
 
 Aún no hay otros servicios, así que lo probamos con el propio `discovery-server` registrado como cliente falso. Más simple: añade solo la configuración y la probaremos cuando exista el primer servicio de negocio.
 
-**6.1** Activa el *discovery locator* en `../.config-repo`:
+**6.1** Activa el *discovery locator* en `config-repo/api-gateway.yaml`:
 
 ```yaml
 spring:
