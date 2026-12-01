@@ -5,7 +5,7 @@
 ### Plataforma open source y autoalojable de estudio asistido por IA
 **Una alternativa libre a NotebookLM, construida con Java 27, Spring Boot 4 y Spring AI 2 sobre una arquitectura de microservicios dirigida por eventos**
 
-`Java 27` · `Spring Boot 4.1` · `Spring Cloud 2025.1` · `Spring AI 2.0` · `Apache Kafka 4 (KRaft)` · `PostgreSQL 17 + pgvector` · `MinIO` · `OpenTelemetry` · `Docker / Helm`
+`Java 27` · `Spring Boot 4.2` · `Spring Cloud 2026.0` · `Spring AI 2.1` · `Apache Kafka 4 (KRaft)` · `PostgreSQL 18 + pgvector` · `Almacén S3 (RustFS)` · `OpenTelemetry` · `Docker / Helm`
 
 **Documento de Referencia de Arquitectura (DRA) — v1.0**
 
@@ -179,7 +179,7 @@ Las funcionalidades se identifican con un código `F-<área>-<nn>` y una priorid
 | ID | Funcionalidad | Prioridad | Servicio |
 |---|---|:---:|---|
 | F-SRC-01 | Subida de ficheros: PDF, DOCX, PPTX, XLSX, ODT, EPUB, TXT, MD, HTML | M | source-service / ingestion-service |
-| F-SRC-02 | Subida directa a MinIO mediante URL prefirmada (sin pasar binarios por la API) | M | source-service |
+| F-SRC-02 | Subida directa al almacén S3 mediante URL prefirmada (sin pasar binarios por la API) | M | source-service |
 | F-SRC-03 | Ingesta de URL web (extracción de contenido legible) con protección SSRF | M | ingestion-service |
 | F-SRC-04 | Ingesta de vídeos de YouTube (transcripción oficial o STT) | S | ingestion-service |
 | F-SRC-05 | Audio y vídeo (MP3, M4A, WAV, MP4) → transcripción con marcas de tiempo | M | ingestion-service |
@@ -280,7 +280,7 @@ Las funcionalidades se identifican con un código `F-<área>-<nn>` y una priorid
 
 | ID | Atributo | Requisito | Cómo se verifica |
 |---|---|---|---|
-| NFR-01 | **Autoalojamiento** | `docker compose --profile lite up` funcional en una máquina de 16 GB de RAM (sin LLM local) y 32 GB con Ollama | Job de CI "compose smoke test" |
+| NFR-01 | **Autoalojamiento** | `docker compose up` funcional en una máquina de 16 GB de RAM (sin LLM local) y 32 GB con Ollama | Job de CI "compose smoke test" |
 | NFR-02 | **Latencia de chat** | *Time-to-first-token* p95 < 2,5 s con proveedor cloud; retrieval p95 < 300 ms | Métricas Micrometer + Gatling |
 | NFR-03 | **Ingesta** | PDF de 100 páginas indexado en < 60 s (embeddings cloud) | Test de rendimiento con dataset público |
 | NFR-04 | **Escalabilidad** | Workers (ingestion, studio, podcast) escalan horizontalmente por particiones Kafka | Prueba con 3 réplicas en Kubernetes |
@@ -289,7 +289,7 @@ Las funcionalidades se identifican con un código `F-<área>-<nn>` y una priorid
 | NFR-07 | **Seguridad** | OWASP ASVS nivel 2; OWASP Top 10 for LLM Applications mitigado | Checklist, ZAP en CI, tests de prompt injection |
 | NFR-08 | **Privacidad** | Modo 100 % offline; telemetría externa desactivada por defecto | Test con red aislada |
 | NFR-09 | **Observabilidad** | 100 % de peticiones con trace ID propagado por HTTP, gRPC y Kafka | Test de trazas end-to-end |
-| NFR-10 | **Mantenibilidad** | Cobertura ≥ 80 % en dominio; reglas ArchUnit en CI; sin dependencias cíclicas | SonarQube / JaCoCo / ArchUnit |
+| NFR-10 | **Mantenibilidad** | Cobertura ≥ 80 % en dominio; revisión de capas en PR; sin dependencias cíclicas | SonarQube / JaCoCo |
 | NFR-11 | **Portabilidad** | Imágenes multi-arquitectura `linux/amd64` y `linux/arm64` (Raspberry Pi 5, Apple Silicon) | Buildx en CI |
 | NFR-12 | **Calidad de IA** | *Faithfulness* ≥ 0,85 y *answer relevancy* ≥ 0,80 en el golden dataset | Pipeline de evaluación nocturno |
 | NFR-13 | **Coste** | Coste estimado por respuesta visible; presupuesto por usuario configurable | Métrica `leairning.ai.cost` |
@@ -305,28 +305,28 @@ Las funcionalidades se identifican con un código `F-<área>-<nn>` y una priorid
 | Capa | Tecnología | Versión objetivo | Justificación |
 |---|---|---|---|
 | Lenguaje | **Java** | 27 (GA 15/09/2026) | Requisito del proyecto. Virtual threads, records, pattern matching, sealed types. G1 por defecto en todos los entornos (JEP 523). Ver ADR-002 sobre LTS. |
-| Framework base | **Spring Boot** | 4.1.x | Última línea compatible con Spring AI 2.0. Incluye autoconfiguración de gRPC, mitigación SSRF en clientes HTTP y mejoras OpenTelemetry. |
-| Core | **Spring Framework** | 7.0.x | Versionado de API nativo, clientes HTTP declarativos (`@HttpExchange`), resiliencia en el core (`@Retryable`, `@ConcurrencyLimit`), null-safety con JSpecify, Jackson 3. |
-| Cloud | **Spring Cloud** | 2025.1.x (Oakwood) | Gateway, Config, Netflix Eureka, Circuit Breaker (Resilience4j), LoadBalancer. Compatible con Boot 4.1 desde 2025.1.2. |
-| IA | **Spring AI** | 2.0.x | ChatClient, Advisors, RAG modular, VectorStore pgvector, Tool Calling, MCP (SDK 2.0), Structured Output con validación, Evaluators, observabilidad. |
-| Seguridad | **Spring Security** 7 + **Spring Authorization Server** | 7.x / integrado | OAuth 2.1 / OIDC, resource servers JWT, BFF en el gateway. |
+| Framework base | **Spring Boot** | 4.2.x | Base de Spring AI 2.1. Incluye autoconfiguración de gRPC, mitigación SSRF en clientes HTTP y mejoras OpenTelemetry. Ver ADR-017. |
+| Core | **Spring Framework** | 7.1.x | Versionado de API nativo, clientes HTTP declarativos (`@HttpExchange`), resiliencia en el core (`@Retryable`, `@ConcurrencyLimit`), null-safety con JSpecify, Jackson 3. |
+| Cloud | **Spring Cloud** | 2026.0.x | Gateway, Config, Netflix Eureka, Circuit Breaker (Resilience4j), LoadBalancer. Tren compatible con Boot 4.2. |
+| IA | **Spring AI** | 2.1.x | ChatClient, Advisors, RAG modular, VectorStore pgvector, Tool Calling, MCP, Structured Output con validación, Evaluators, observabilidad. |
+| Seguridad | **Spring Security** 7.2 + **Spring Authorization Server** | 7.2 / integrado | OAuth 2.1 / OIDC, resource servers JWT, BFF en el gateway. |
 | Persistencia | **Spring Data JPA** (Hibernate 7), **Spring Data JDBC**, **Flyway** | — | JPA para agregados ricos; JDBC/`JdbcClient` para consultas vectoriales e híbridas. |
 | Mensajería | **Spring for Apache Kafka** 4.x + **Kafka Streams** | — | `KafkaTemplate`, `@KafkaListener`, `@RetryableTopic`, transacciones, Streams para analítica. |
 | Eventos internos / outbox | **Spring Modulith** 2.x | — | Event Publication Registry (outbox JDBC), externalización de eventos a Kafka, documentación de módulos. |
-| RPC interno | **Spring gRPC** | integrado en Boot 4.1 | Retrieval de baja latencia entre chat-service y knowledge-service. |
+| RPC interno | **Spring gRPC** | integrado en Boot 4.2 | Retrieval de baja latencia entre chat-service y knowledge-service. |
 | Validación | Jakarta Bean Validation 3.1 | — | DTOs y comandos. |
 | Mapeo | MapStruct | 1.6+ | Mapeo dominio ↔ DTO sin reflexión. |
 | Documentación | springdoc-openapi 3.x, **Springwolf** (AsyncAPI 3), Spring REST Docs (opcional) | — | Contratos HTTP y de eventos. |
-| Testing | JUnit 6 / JUnit Jupiter, AssertJ, Mockito, **Testcontainers**, **Spring Cloud Contract**, ArchUnit, Gatling (Java DSL), WireMock | — | Ver §16. |
+| Testing | JUnit 6 / JUnit Jupiter, AssertJ, Mockito, **Testcontainers**, **Spring Cloud Contract**, Gatling (Java DSL), WireMock | — | Ver §16. |
 
 ### 5.2 Infraestructura
 
 | Componente | Tecnología | Uso |
 |---|---|---|
-| Base de datos | **PostgreSQL 17** + extensión **pgvector** (+ `pg_trgm`, `unaccent`) | Database-per-service (schemas/usuarios separados); vectores HNSW; full-text `tsvector`. |
+| Base de datos | **PostgreSQL 18** + extensión **pgvector** (+ `pg_trgm`, `unaccent`) | Una base de datos y un usuario por servicio en un clúster compartido (ADR-024); vectores HNSW; full-text `tsvector`. |
 | Broker | **Apache Kafka 4.x** en modo **KRaft** (sin ZooKeeper) | Bus de eventos de dominio y colas de trabajos. |
 | Registro de esquemas | **Apicurio Registry** 3.x | Versionado y compatibilidad de esquemas de eventos (JSON Schema). |
-| Object storage | **MinIO** (API S3) | Ficheros originales, texto extraído (*claim check*), audio de podcasts, exportaciones. |
+| Object storage | **Almacén compatible con S3** (RustFS en desarrollo) | Ficheros originales, texto extraído (*claim check*), audio de podcasts, exportaciones. Acceso con el SDK de AWS v2 (ADR-022). |
 | Caché / rate limiting | **Redis 8** (o Valkey) | Rate limiting en gateway, caché de embeddings de consultas, sesiones del BFF. |
 | LLM local | **Ollama** | Chat (p. ej. Qwen3, Llama, Gemma, Mistral), embeddings (`nomic-embed-text`, `bge-m3`). |
 | STT / TTS locales | Servidor compatible con la API Audio de OpenAI (p. ej. **Speaches** con faster-whisper + Kokoro/Piper) | Transcripción y síntesis de voz sin nube. |
@@ -336,7 +336,7 @@ Las funcionalidades se identifican con un código `F-<área>-<nn>` y una priorid
 | Email dev | **Mailpit** | Captura de emails en desarrollo. |
 | Observabilidad | **OpenTelemetry Collector**, **Prometheus**, **Grafana**, **Tempo**, **Loki**, (opcional **Langfuse**) | Métricas, trazas, logs y trazas de LLM. |
 | UI de Kafka | **Kafbat UI** (antes Kafka UI) | Inspección de topics en desarrollo. |
-| Orquestación | **Docker Compose** (perfiles) · **Helm** (Kubernetes) | Ver §17. |
+| Orquestación | **Docker Compose** (ficheros combinables con `-f`) · **Helm** (Kubernetes) | Ver §17. |
 
 ### 5.3 Frontend (contexto, no núcleo de este documento)
 
@@ -356,11 +356,11 @@ LeAIrning combina varios estilos, cada uno aplicado donde aporta valor:
 |---|---|---|
 | **Microservicios** | Sistema global | Bounded contexts independientes, escalado diferenciado (los workers de IA escalan distinto que el CRUD), despliegue independiente. |
 | **Event-Driven Architecture** | Integración entre servicios | Desacoplamiento temporal: la ingesta, la generación de artefactos y los podcasts son procesos largos (segundos a minutos). |
-| **Arquitectura hexagonal (Ports & Adapters)** | Interior de cada servicio | El dominio no depende de Spring, Kafka ni del proveedor de IA; los modelos de IA son *adapters* intercambiables. |
+| **Paquete por concepto, capas planas** | Interior de cada servicio | Controlador → servicio → repositorio (`Practicas-Java.md`); los proveedores de IA quedan detrás de las abstracciones de Spring AI. |
 | **Domain-Driven Design** | Modelado | Bounded contexts, agregados, eventos de dominio, lenguaje ubicuo. |
 | **CQRS ligero** | learning-service, notification-service | Proyecciones de lectura alimentadas por eventos (panel de progreso, bandeja). |
 | **Saga (coreografía y orquestación)** | Ingesta, podcast, borrado de cuaderno/usuario | Transacciones distribuidas con compensación. |
-| **Claim Check** | Eventos con payloads grandes | El texto extraído vive en MinIO; el evento lleva solo la referencia. |
+| **Claim Check** | Eventos con payloads grandes | El texto extraído vive en el almacén S3; el evento lleva solo la referencia. |
 | **Transactional Outbox** | Todos los productores | Atomicidad entre el cambio de estado y la publicación del evento. |
 | **BFF** | Gateway | Seguridad de tokens en aplicaciones SPA. |
 
@@ -400,7 +400,7 @@ flowchart TB
     mcpclient["Cliente MCP"]
 
     subgraph edge["Capa de borde"]
-        gw["gateway-service<br/>Spring Cloud Gateway<br/>BFF · rate limit · routing"]
+        gw["api-gateway<br/>Spring Cloud Gateway<br/>BFF · rate limit · routing"]
         auth["auth-server<br/>Spring Authorization Server"]
     end
 
@@ -430,7 +430,7 @@ flowchart TB
         kafka[("Apache Kafka<br/>KRaft")]
         reg[("Apicurio Registry")]
         pg[("PostgreSQL + pgvector")]
-        minio[("MinIO S3")]
+        s3[("Almacén S3")]
         redis[("Redis")]
         models["Ollama · Speaches · TEI<br/>o proveedores cloud"]
     end
@@ -448,12 +448,12 @@ flowchart TB
     src & ing & kn & nb & studio & pod & learn & user & chat & notif <--> kafka
     kafka --- reg
     user & nb & src & kn & chat & studio & pod & learn & notif & auth --> pg
-    src & ing & pod & studio --> minio
+    src & ing & pod & studio --> s3
     gw --> redis
     chat & studio & pod & ing & kn --> models
 ```
 
-> **Nota:** cada servicio tiene su propia base de datos lógica (schema + usuario dedicados) dentro del clúster PostgreSQL. En homelab se usa una única instancia de PostgreSQL por economía de recursos; en Kubernetes puede separarse por servicio sin cambiar código.
+> **Nota:** cada servicio tiene su propia base de datos y su propio usuario dentro del clúster PostgreSQL. En homelab se usa una única instancia de PostgreSQL por economía de recursos; en Kubernetes puede separarse por servicio sin cambiar código.
 
 ### 6.4 Mapa de contextos (DDD Context Map)
 
@@ -484,55 +484,20 @@ flowchart LR
 
 *OHS = Open Host Service · PL = Published Language · ACL = Anti-Corruption Layer.*
 
-### 6.5 Arquitectura interna de un servicio (hexagonal)
+### 6.5 Arquitectura interna de un servicio
 
-Todos los servicios de dominio siguen la misma estructura de paquetes, verificada con **ArchUnit**:
+Todos los servicios siguen `.docs/Practicas-Java.md` (ADR-020):
 
 ```
-com.leairning.<servicio>
-├── domain/                 # Núcleo: sin dependencias de Spring (salvo anotaciones JSpecify)
-│   ├── model/              # Agregados, entidades, value objects (records), eventos de dominio
-│   ├── service/            # Servicios de dominio
-│   └── port/
-│       ├── in/             # Casos de uso (interfaces): CreateNotebookUseCase...
-│       └── out/            # Puertos de salida: NotebookRepository, EventPublisher, ChatModelPort...
-├── application/            # Implementación de casos de uso, transacciones, orquestación
-├── adapter/
-│   ├── in/
-│   │   ├── web/            # @RestController, DTOs, mappers, manejo de errores (RFC 9457)
-│   │   ├── grpc/           # Servicios gRPC
-│   │   └── messaging/      # @KafkaListener
-│   └── out/
-│       ├── persistence/    # Spring Data JPA/JDBC, entidades JPA
-│       ├── messaging/      # Publicación Kafka / externalización Modulith
-│       ├── ai/             # Adaptadores Spring AI (ChatClient, EmbeddingModel...)
-│       └── storage/        # MinIO (S3 SDK v2)
-└── config/                 # @Configuration, propiedades tipadas (@ConfigurationProperties)
+dev.marcos.<servicio>
+├── <Servicio>Application.java
+├── SecurityConfig.java          # configuración transversal
+└── <concepto>/                  # un subpaquete por concepto de negocio (notebook/, source/)
+    ├── Entidad, Repositorio, Servicio, Controlador
+    └── <Concepto>DTOs.java      # records agrupados
 ```
 
-Reglas ArchUnit obligatorias:
-
-```java
-@AnalyzeClasses(packages = "com.leairning.notebook")
-class HexagonalArchitectureTest {
-
-    @ArchTest
-    static final ArchRule domainIsIndependent = noClasses()
-            .that().resideInAPackage("..domain..")
-            .should().dependOnClassesThat().resideInAnyPackage(
-                    "org.springframework..", "jakarta.persistence..",
-                    "org.apache.kafka..", "..adapter..");
-
-    @ArchTest
-    static final ArchRule layered = layeredArchitecture().consideringOnlyDependenciesInLayers()
-            .layer("Domain").definedBy("..domain..")
-            .layer("Application").definedBy("..application..")
-            .layer("Adapters").definedBy("..adapter..")
-            .whereLayer("Adapters").mayNotBeAccessedByAnyLayer()
-            .whereLayer("Application").mayOnlyBeAccessedByLayers("Adapters")
-            .whereLayer("Domain").mayOnlyBeAccessedByLayers("Application", "Adapters");
-}
-```
+Capas: controlador → servicio → repositorio. El controlador solo hace HTTP, el servicio contiene la lógica y las transacciones y es el único que usa repositorios y clientes externos, y las entidades no salen hacia el cliente. Solo es `public` lo que otro paquete necesita.
 
 ### 6.6 Flujo principal de extremo a extremo (vista dinámica)
 
@@ -542,7 +507,7 @@ sequenceDiagram
     actor U as Usuario
     participant GW as gateway
     participant SRC as source-service
-    participant S3 as MinIO
+    participant S3 as Almacén S3
     participant K as Kafka
     participant ING as ingestion-service
     participant KN as knowledge-service
@@ -582,7 +547,7 @@ sequenceDiagram
 
 | # | Servicio | Tipo | Puerto HTTP | Otros | Base de datos | Responsabilidad en una frase |
 |---|---|---|:---:|---|---|---|
-| 1 | `gateway-service` | Borde | 8080 | — | Redis (sesiones) | Punto de entrada único, BFF OAuth2, routing, rate limiting. |
+| 1 | `api-gateway` | Borde | 8080 | — | Redis (sesiones) | Punto de entrada único, BFF OAuth2, routing, rate limiting. |
 | 2 | `auth-server` | Borde | 9000 | — | `auth_db` | Servidor de autorización OAuth 2.1 / OIDC, usuarios locales, federación, PATs. |
 | 3 | `config-server` | Plataforma | 8888 | — | Git / filesystem | Configuración centralizada y cifrada por entorno. |
 | 4 | `discovery-server` | Plataforma | 8761 | — | — | Registro y descubrimiento (Eureka). Desactivable en Kubernetes. |
@@ -599,18 +564,18 @@ sequenceDiagram
 | 15 | `mcp-server` | Borde IA | 8091 | — | — (stateless) | Expone LeAIrning como servidor MCP para agentes externos. |
 | — | `web-app` | Frontend | 3000 (dev) | — | — | SPA React servida por el gateway. |
 
-Todos los servicios exponen en el puerto de gestión **`+1000`** (p. ej. 9081) los endpoints de Actuator (`/actuator/health`, `/actuator/prometheus`, `/actuator/info`), separados del tráfico de negocio.
+Todos los servicios exponen Actuator en su mismo puerto HTTP (`/actuator/health`; `/actuator/prometheus` cuando llegue la observabilidad), con la exposición de endpoints reducida al mínimo (ADR-027).
 
 ### 7.2 Librerías compartidas (no son servicios)
+
+**Sin POM padre ni BOM propio** (ADR-021): cada módulo es un proyecto Maven independiente que declara sus versiones e importa los BOM oficiales que necesita (Spring Cloud y Spring AI). Ninguna de estas librerías existe todavía y cada una llegaría con su propia issue.
 
 Para evitar el anti-patrón de "monolito distribuido", lo compartido se limita a **contratos y preocupaciones transversales**, nunca a lógica de dominio:
 
 | Módulo | Contenido |
 |---|---|
-| `leairning-bom` | BOM Maven con versiones de Spring Boot, Spring Cloud, Spring AI, Testcontainers, etc. |
 | `leairning-contracts-events` | Esquemas JSON Schema de eventos + clases generadas (records) + envelope CloudEvents. |
 | `leairning-contracts-grpc` | Ficheros `.proto` (Retrieval API) y stubs generados. |
-| `leairning-starter-security` | Autoconfiguración de resource server, extracción de claims, `@CurrentUser`, permisos de cuaderno. |
 | `leairning-starter-observability` | Convenciones de observación, tags comunes, propagación en Kafka, filtros de logs (redacción de PII). |
 | `leairning-starter-messaging` | Configuración Kafka común: serdes, idempotencia de consumidores, DLT, cabeceras CloudEvents. |
 | `leairning-starter-ai` | Resolución dinámica de modelos por usuario, advisors comunes (métricas de coste, guardrails), plantillas de prompts versionadas. |
@@ -618,7 +583,7 @@ Para evitar el anti-patrón de "monolito distribuido", lo compartido se limita a
 
 ---
 
-### 7.3 `gateway-service`
+### 7.3 `api-gateway`
 
 **Propósito:** único punto de entrada HTTP. Implementa el patrón **BFF**: el navegador se autentica con una cookie de sesión `HttpOnly; Secure; SameSite=Strict` y el gateway intercambia y almacena los tokens OAuth2, reenviándolos a los servicios con `TokenRelay`.
 
@@ -791,8 +756,8 @@ stateDiagram-v2
 **Responsabilidades:**
 
 - Registrar fuentes de tipo `FILE`, `URL`, `YOUTUBE`, `TEXT`, `AUDIO`, `VIDEO`, `IMAGE`.
-- Generar **URLs prefirmadas** de MinIO (PUT, 15 min, tamaño máximo y `Content-Type` restringidos) para que los binarios no atraviesen la API.
-- Confirmar subida (callback del cliente + verificación `HEAD` del objeto, o notificación de bucket de MinIO vía webhook).
+- Generar **URLs prefirmadas** del almacén S3 (PUT, 15 min, tamaño máximo y `Content-Type` restringidos) para que los binarios no atraviesen la API.
+- Confirmar subida (callback del cliente + verificación `HEAD` del objeto, o notificación de bucket del almacén S3 vía webhook).
 - Validar tipo MIME real (magic bytes con Tika), tamaño y **escaneo antivirus opcional** (ClamAV) antes de pasar a `REGISTERED`.
 - Deduplicación por `sha256` dentro del mismo cuaderno.
 - Mantener el estado agregando eventos de progreso de ingestion/knowledge.
@@ -830,7 +795,7 @@ flowchart LR
     C & D & E & F & G --> H["Normalización<br/>limpieza, des-hyphenation,<br/>detección de idioma"]
     H --> I["Chunking estructural<br/>por títulos/secciones → TokenTextSplitter<br/>(512 tokens, solape 64)"]
     I --> J["Enriquecimiento de metadatos<br/>página, timestamp, sección, idioma"]
-    J --> K["Escritura claim-check<br/>MinIO parsed/{sourceId}/v{n}.jsonl.zst"]
+    J --> K["Escritura claim-check<br/>almacén S3 parsed/{sourceId}/v{n}.jsonl.zst"]
     K --> L["DocumentParsed"]
 ```
 
@@ -840,7 +805,7 @@ flowchart LR
 - **Chunks padre-hijo** (*parent document retrieval*): se indexan chunks pequeños (precisión) pero se guarda la referencia al bloque padre (contexto) para enviarlo al LLM.
 - **Idempotencia**: clave `sourceId + contentHash + pipelineVersion`; reprocesar el mismo evento no duplica trabajo.
 - **Concurrencia**: virtual threads para I/O; un *semaphore* (`@ConcurrencyLimit` de Spring Framework 7) limita las tareas CPU-intensivas (OCR, FFmpeg).
-- **Protección SSRF**: el fetcher de URLs usa el cliente HTTP con la mitigación SSRF de Spring Boot 4.1 más una política propia: solo `http/https`, resolución DNS previa, bloqueo de rangos privados/link-local/metadata (`169.254.169.254`), límite de redirecciones, tamaño y tiempo.
+- **Protección SSRF**: el fetcher de URLs usa el cliente HTTP con la mitigación SSRF de Spring Boot 4.2 más una política propia: solo `http/https`, resolución DNS previa, bloqueo de rangos privados/link-local/metadata (`169.254.169.254`), límite de redirecciones, tamaño y tiempo.
 
 **Eventos:** consume `SourceRegistered`, `SourceReindexRequested`; produce `IngestionStarted`, `IngestionProgress` (porcentaje por etapa), `DocumentParsed`, `IngestionFailed`.
 
@@ -852,7 +817,7 @@ flowchart LR
 
 **Responsabilidades:**
 
-- Consumir `DocumentParsed`, leer el JSONL desde MinIO y generar **embeddings en lotes** (batching configurable según proveedor) con `EmbeddingModel` de Spring AI.
+- Consumir `DocumentParsed`, leer el JSONL desde el almacén S3 y generar **embeddings en lotes** (batching configurable según proveedor) con `EmbeddingModel` de Spring AI.
 - Persistir en **pgvector** (`HNSW`, distancia coseno) y en columna `tsvector` (configuración de idioma por chunk) para **búsqueda híbrida**.
 - Exponer la **Retrieval API** por **gRPC** (interna, baja latencia) y REST (búsqueda global para la UI).
 - Ejecutar el pipeline de retrieval: *query transformation → búsqueda vectorial ∥ búsqueda full-text → fusión RRF → filtrado por permisos/fuentes → reranking cross-encoder → compresión de contexto*.
@@ -971,7 +936,7 @@ message RetrievalDiagnostics {
 
 - Recibir solicitudes (REST → comando Kafka `GenerateArtifactRequested`) y procesarlas como **jobs asíncronos** con reintentos.
 - Estrategia **map-reduce** para cuadernos grandes: resumen por fuente/sección (*map*) en paralelo con virtual threads, y síntesis final (*reduce*), respetando la ventana de contexto del modelo elegido.
-- **Salida estructurada tipada** con `ChatClient.entity(Class)` y el `StructuredOutputValidationAdvisor` de Spring AI 2.0 (autocorrección ante JSON inválido) — ver §8.7.
+- **Salida estructurada tipada** con `ChatClient.entity(Class)` y el `StructuredOutputValidationAdvisor` de Spring AI 2.1 (autocorrección ante JSON inválido) — ver §8.7.
 - Cada elemento generado (flashcard, pregunta, evento de la línea temporal) **lleva su cita** a `chunkId`.
 - Corrección de respuestas abiertas de quizzes con **LLM-as-judge** y rúbrica (servido a learning-service).
 - Generar automáticamente la **Guía de la fuente** al recibir `SourceIndexed`.
@@ -1009,7 +974,7 @@ flowchart LR
     W --> T
     E -- "no" --> T["TTS por línea en paralelo<br/>(virtual threads + límite de concurrencia)<br/>voz por locutor"]
     T --> M["Mezcla FFmpeg<br/>normalización loudness EBU R128<br/>silencios, intro/outro, capítulos"]
-    M --> U["Subida a MinIO<br/>podcasts/{id}.mp3 + .vtt"]
+    M --> U["Subida al almacén S3<br/>podcasts/{id}.mp3 + .vtt"]
     U --> D["PodcastReady"]
 ```
 
@@ -1138,7 +1103,7 @@ class NotebookMcpTools {
 
 ## 8. Inteligencia Artificial con Spring AI
 
-> Spring AI 2.0 aporta las abstracciones portables (`ChatClient`, `ChatModel`, `EmbeddingModel`, `VectorStore`, `Advisor`, `ToolCallback`, MCP) que permiten que **ningún servicio dependa de un proveedor concreto**. Los fragmentos de código de esta sección son ilustrativos y siguen la API de Spring AI 2.0; los nombres exactos de algunas clases pueden variar entre versiones menores.
+> Spring AI 2.1 aporta las abstracciones portables (`ChatClient`, `ChatModel`, `EmbeddingModel`, `VectorStore`, `Advisor`, `ToolCallback`, MCP) que permiten que **ningún servicio dependa de un proveedor concreto**. Los fragmentos de código de esta sección son ilustrativos y siguen la API de Spring AI 2.1; los nombres exactos de algunas clases pueden variar entre versiones menores.
 
 ### 8.1 Mapa de capacidades de IA por servicio
 
@@ -1582,7 +1547,7 @@ class ResearchTools {
 }
 ```
 
-**Salvaguardas del agente:** máximo de iteraciones y de llamadas a herramientas por ejecución (límites de *tool calls* de Spring AI 2.0.1), presupuesto de tokens, *timeout* global, identificadores de usuario/cuaderno inyectados vía `ToolContext` (nunca decididos por el modelo), y las tools MCP externas se registran por *allowlist* del administrador.
+**Salvaguardas del agente:** máximo de iteraciones y de llamadas a herramientas por ejecución (límites de *tool calls* de Spring AI), presupuesto de tokens, *timeout* global, identificadores de usuario/cuaderno inyectados vía `ToolContext` (nunca decididos por el modelo), y las tools MCP externas se registran por *allowlist* del administrador.
 
 ### 8.11 Podcast: guion multi-locutor y TTS
 
@@ -1661,7 +1626,7 @@ flowchart LR
 2. **Cada evento pertenece a un único servicio propietario** (el que publica); el esquema es su *Published Language*.
 3. **At-least-once + consumidores idempotentes** = efectivamente una vez desde el punto de vista del negocio.
 4. **Outbox transaccional** en todos los productores: nunca `kafkaTemplate.send()` dentro de una transacción de base de datos sin outbox.
-5. **Claim check** para payloads grandes (> 256 KB): el evento lleva una URI de MinIO.
+5. **Claim check** para payloads grandes (> 256 KB): el evento lleva una URI del almacén S3.
 6. **Eventos sin contenido sensible** innecesario: se publican identificadores y metadatos, no el texto de los mensajes de chat.
 7. **Compatibilidad hacia atrás** obligatoria (`BACKWARD_TRANSITIVE` en Apicurio); cambios incompatibles = nuevo topic `.v2`.
 
@@ -1928,7 +1893,7 @@ sequenceDiagram
 
     NB->>K: NotebookDeleted (tras 30 días en papelera o borrado definitivo)
     par Reacciones independientes e idempotentes
-        K->>SRC: borra objetos MinIO (originales + parsed) y registros
+        K->>SRC: borra objetos del almacén S3 (originales + parsed) y registros
         K->>KN: DELETE chunks WHERE notebook_id
         K->>CH: borra conversaciones y memoria
         K->>ST: borra artefactos y exportaciones
@@ -1944,7 +1909,7 @@ El `user-service` actúa como **orquestador**: publica `UserDeletionRequested` e
 
 #### 9.9.4 Saga de podcast (orquestación con estado persistido)
 
-El podcast-service persiste el estado de cada paso (`OUTLINE_DONE`, `SCRIPT_DONE`, `TTS_IN_PROGRESS(37/120)`, `MIXING`, `READY`) y es **reanudable**: si el pod se reinicia, retoma desde el último paso confirmado gracias a que cada paso es idempotente y sus resultados intermedios se guardan en MinIO.
+El podcast-service persiste el estado de cada paso (`OUTLINE_DONE`, `SCRIPT_DONE`, `TTS_IN_PROGRESS(37/120)`, `MIXING`, `READY`) y es **reanudable**: si el pod se reinicia, retoma desde el último paso confirmado gracias a que cada paso es idempotente y sus resultados intermedios se guardan en el almacén S3.
 
 ### 9.10 Gobierno de esquemas
 
@@ -2108,7 +2073,7 @@ sequenceDiagram
 ### 11.3 Protección de secretos y datos
 
 - **Claves de API de proveedores de IA:** cifrado envolvente AES-256-GCM; KEK desde `config-server` cifrado o HashiCorp Vault / OpenBao (perfil `vault`); nunca se registran en logs ni trazas (filtro de redacción en `leairning-starter-observability`).
-- **MinIO:** buckets privados, cifrado SSE-S3, URLs prefirmadas de corta duración, política de *lifecycle* para borrar subidas incompletas.
+- **Almacén S3:** buckets privados, cifrado SSE-S3, URLs prefirmadas de corta duración, política de *lifecycle* para borrar subidas incompletas.
 - **Contraseñas:** Argon2id (`Argon2PasswordEncoder`).
 - **Datos en tránsito:** TLS en el borde (Caddy/Traefik delante del gateway en homelab, con certificados automáticos); TLS interno opcional.
 - **Backups cifrados** (pgBackRest / `pg_dump` + restic) documentados en el runbook.
@@ -2117,7 +2082,7 @@ sequenceDiagram
 
 | Amenaza | Mitigación |
 |---|---|
-| SSRF al ingerir URLs | Mitigación SSRF de Spring Boot 4.1 en clientes HTTP + validador propio de destinos (DNS pinning, bloqueo de IPs privadas y metadata), allowlist de esquemas |
+| SSRF al ingerir URLs | Mitigación SSRF de Spring Boot 4.2 en clientes HTTP + validador propio de destinos (DNS pinning, bloqueo de IPs privadas y metadata), allowlist de esquemas |
 | Ficheros maliciosos | Verificación de tipo por *magic bytes*, límites de tamaño, ClamAV opcional, procesamiento en contenedor sin red saliente (ingestion-worker *sandbox* en Kubernetes) |
 | Zip bombs / PDFs patológicos | Límites de páginas, de tiempo de extracción y de memoria por tarea |
 | XSS | CSP estricta, saneado del Markdown generado por la IA |
@@ -2130,7 +2095,7 @@ sequenceDiagram
 
 | Activo | S | T | R | I | D | E |
 |---|---|---|---|---|---|---|
-| Fuentes del usuario (MinIO) | OAuth2 + presigned | SHA-256 + versionado | Auditoría | Buckets privados | Cuotas de almacenamiento | ACL por cuaderno |
+| Fuentes del usuario (almacén S3) | OAuth2 + presigned | SHA-256 + versionado | Auditoría | Buckets privados | Cuotas de almacenamiento | ACL por cuaderno |
 | Claves de proveedores IA | — | AES-GCM (autenticado) | Auditoría de cambios | Cifrado envolvente | — | Endpoint interno con scope |
 | Retrieval (pgvector) | JWT | — | Trazas | Filtro SQL obligatorio | Rate limit | ABAC |
 | Servidor MCP | PAT/OAuth | — | Log de cada tool | Revalidación de permisos | Rate limit propio | Scope `mcp` |
@@ -2142,21 +2107,21 @@ sequenceDiagram
 
 ### 12.1 Database-per-service
 
-| Servicio | Base de datos / schema | Tecnología de acceso | Datos principales |
+| Servicio | Base de datos | Tecnología de acceso | Datos principales |
 |---|---|---|---|
-| auth-server | `auth` | Spring Data JDBC + esquema de Spring Authorization Server | Usuarios locales, clientes, autorizaciones, consentimientos, PATs |
-| user-service | `users` | JPA | Perfiles, proveedores IA (cifrados), asignaciones de modelos, consumo |
-| notebook-service | `notebooks` | JPA | Cuadernos, colaboradores, notas |
-| source-service | `sources` | JPA | Fuentes, estados, metadatos de objetos |
-| ingestion-service | `ingestion` | JDBC | Jobs, intentos, versiones del pipeline |
-| knowledge-service | `knowledge` | **JdbcClient** + pgvector | Chunks, embeddings, `tsvector`, índices por modelo |
-| chat-service | `chat` | JPA + `JdbcChatMemoryRepository` | Conversaciones, mensajes, citas, feedback, memoria |
-| studio-service | `studio` | JPA (JSONB para contenido) | Artefactos, transformaciones, jobs |
-| podcast-service | `podcast` | JPA | Podcasts, guiones (JSONB), perfiles, estado de pasos |
-| learning-service | `learning` | JPA + JDBC | Mazos, tarjetas FSRS, logs de repaso, quizzes, intentos, planes |
-| notification-service | `notifications` | JPA | Bandeja, preferencias, plantillas, suscripciones push |
+| auth-server | `auth_db` | Spring Data JDBC + esquema de Spring Authorization Server | Usuarios locales, clientes, autorizaciones, consentimientos, PATs |
+| user-service | `user_db` | JPA | Perfiles, proveedores IA (cifrados), asignaciones de modelos, consumo |
+| notebook-service | `notebook_db` | JPA | Cuadernos, colaboradores, notas |
+| source-service | `source_db` | JPA | Fuentes, estados, metadatos de objetos |
+| ingestion-service | `ingestion_db` | JDBC | Jobs, intentos, versiones del pipeline |
+| knowledge-service | `knowledge_db` | **JdbcClient** + pgvector | Chunks, embeddings, `tsvector`, índices por modelo |
+| chat-service | `chat_db` | JPA + `JdbcChatMemoryRepository` | Conversaciones, mensajes, citas, feedback, memoria |
+| studio-service | `studio_db` | JPA (JSONB para contenido) | Artefactos, transformaciones, jobs |
+| podcast-service | `podcast_db` | JPA | Podcasts, guiones (JSONB), perfiles, estado de pasos |
+| learning-service | `learning_db` | JPA + JDBC | Mazos, tarjetas FSRS, logs de repaso, quizzes, intentos, planes |
+| notification-service | `notification_db` | JPA | Bandeja, preferencias, plantillas, suscripciones push |
 
-Cada servicio: usuario de BD propio con permisos solo sobre su schema, migraciones **Flyway** versionadas en el propio servicio, tablas `event_publication` (outbox) y `processed_event` (idempotencia).
+Cada servicio: base de datos y usuario propios en el clúster compartido, migraciones **Flyway** versionadas en el propio servicio, tablas `event_publication` (outbox) y `processed_event` (idempotencia).
 
 ### 12.2 Modelo de datos de knowledge-service
 
@@ -2304,7 +2269,7 @@ erDiagram
     }
 ```
 
-### 12.4 Object storage (MinIO)
+### 12.4 Object storage (almacén S3)
 
 | Bucket | Contenido | Escribe | Lee | Ciclo de vida |
 |---|---|---|---|---|
@@ -2315,12 +2280,12 @@ erDiagram
 | `leairning-exports` | PDF, Anki, CSV generados | studio, learning | UI | 7 días |
 | `leairning-backups` | Dumps de PostgreSQL | job de backup | operador | Retención configurable (GFS) |
 
-Acceso mediante **AWS SDK for Java v2** (cliente S3 apuntando a MinIO con *path-style*), encapsulado en el puerto `ObjectStorage` → en Kubernetes con un S3 real se cambia solo la configuración.
+Acceso mediante **AWS SDK for Java v2** (cliente S3 apuntando al almacén de desarrollo, RustFS, con *path-style*), encapsulado en el puerto `ObjectStorage` → en Kubernetes con un S3 real se cambia solo la configuración.
 
 ### 12.5 Consistencia y reconciliación
 
 - Consistencia **fuerte dentro de un agregado** (transacción local), **eventual entre servicios** (eventos).
-- **Jobs de reconciliación** nocturnos: detectan objetos MinIO sin fuente, chunks de fuentes borradas, fuentes atascadas en `EXTRACTING` > 1 h (re-disparan o marcan `FAILED`).
+- **Jobs de reconciliación** nocturnos: detectan objetos del almacén S3 sin fuente, chunks de fuentes borradas, fuentes atascadas en `EXTRACTING` > 1 h (re-disparan o marcan `FAILED`).
 - **Read models locales** (réplicas de títulos de cuaderno, ACL, idioma) para evitar llamadas síncronas y *joins* distribuidos.
 
 ---
@@ -2426,7 +2391,7 @@ flowchart LR
     PROM & TEMPO & LOKI --> GRAF["Grafana<br/>dashboards · alertas · correlación<br/>métrica → traza → log"]
     KEXP["Kafka exporter / JMX"] --> PROM
     PGEXP["postgres_exporter"] --> PROM
-    MINIOM["MinIO metrics"] --> PROM
+    S3M["Métricas del almacén S3"] --> PROM
 ```
 
 - **Spring Boot 4** emite métricas y trazas vía OpenTelemetry (OTLP) y lee la mayoría de variables de entorno estándar `OTEL_*`.
@@ -2466,7 +2431,7 @@ Spring AI instrumenta `ChatClient`, `ChatModel`, `EmbeddingModel`, `VectorStore`
 | **Kafka** | *Consumer lag* por grupo, mensajes en DLT, tasa de reintentos, publicaciones pendientes en outbox |
 | **Aprendizaje (producto)** | Repasos diarios, retención real vs. deseada, usuarios activos, artefactos generados por tipo |
 | **Notificaciones** | Entregas por canal, fallos, conexiones SSE activas |
-| **Infraestructura** | PostgreSQL (conexiones, *slow queries*, tamaño de índices HNSW), MinIO (capacidad), Redis |
+| **Infraestructura** | PostgreSQL (conexiones, *slow queries*, tamaño de índices HNSW), almacén S3 (capacidad), Redis |
 
 ### 14.4 SLOs y alertas
 
@@ -2506,13 +2471,13 @@ La documentación es un entregable de primera clase y se trata como código (*do
 | Artefacto | Herramienta | Ubicación | Generación |
 |---|---|---|---|
 | Sitio de documentación | **Docusaurus** o **MkDocs Material** | `docs/` → GitHub Pages (`docs.leairning.dev`) | CI en cada *merge* a `main` |
-| Este documento (DRA) | Markdown + Mermaid | `docs/architecture/reference.md` | Manual, revisado en PR |
+| Este documento (DRA) | Markdown + Mermaid | `.docs/LeAIrning-Documento-de-Arquitectura.md` | Manual, revisado en PR |
 | Diagramas C4 | **Structurizr DSL** (+ Mermaid embebido) | `docs/architecture/c4/workspace.dsl` | Render en CI (PNG/SVG) |
 | API REST | **springdoc-openapi** (OpenAPI 3.1) | `/v3/api-docs` por servicio; agregado en gateway `/docs` | Runtime + export estático en CI |
 | API de eventos | **Springwolf** (AsyncAPI 3.0) | `/springwolf/asyncapi-ui.html` por servicio; agregado en el sitio | Runtime + export estático |
 | Contratos gRPC | `.proto` + **protoc-gen-doc** | `contracts/grpc/` | CI |
 | Esquemas de eventos | JSON Schema + ejemplos | `contracts/events/` | CI (validación) |
-| Decisiones de arquitectura | **ADRs** (formato MADR) | `docs/adr/NNNN-titulo.md` | Manual (PR) |
+| Decisiones de arquitectura | **ADRs** (formato MADR; índice en §19.1; ADR-029) | `.docs/adr/NNNN-titulo.md` | Manual (PR) |
 | Módulos internos | **Spring Modulith Documenter** | `target/spring-modulith-docs` | Test de documentación |
 | Runbooks operativos | Markdown | `docs/runbooks/` (enlazados desde alertas) | Manual |
 | Guía de self-hosting | Markdown | `docs/self-hosting/` | Manual + verificado por *smoke test* |
@@ -2520,6 +2485,8 @@ La documentación es un entregable de primera clase y se trata como código (*do
 | Changelog | **Conventional Commits** + release-please | `CHANGELOG.md` | Automático |
 | Informes de evaluación de IA | HTML generado por eval-runner | `docs/evals/` | Nocturno |
 | Javadoc | Javadoc | Publicado por módulo | CI |
+
+El sitio `docs/` de §15.4 es un objetivo futuro; hoy la documentación vive en `.docs/`.
 
 ### 15.2 OpenAPI: convenciones
 
@@ -2566,7 +2533,7 @@ docs/
 ├── user-guide/                  # Cuadernos, fuentes, chat, studio, podcast, repaso
 ├── self-hosting/
 │   ├── hardware-requirements.md
-│   ├── compose-profiles.md
+│   ├── compose-files.md
 │   ├── kubernetes-helm.md
 │   ├── reverse-proxy-tls.md     # Caddy / Traefik / Cloudflare Tunnel
 │   ├── sso.md                   # Authentik, Keycloak, Google
@@ -2595,16 +2562,16 @@ flowchart TB
     PERF["⚡ Rendimiento (Gatling Java DSL) · Caos (Toxiproxy)"]
     EVAL["🧠 Evaluación de IA (golden dataset)"]
     CT["📜 Contratos<br/>Spring Cloud Contract (HTTP + mensajería Kafka) · gRPC proto checks"]
-    IT["🔗 Integración con Testcontainers<br/>PostgreSQL+pgvector · Kafka · MinIO · Redis · Ollama (modelos pequeños)"]
+    IT["🔗 Integración con Testcontainers<br/>PostgreSQL+pgvector · Kafka · almacén S3 · Redis · Ollama (modelos pequeños)"]
     UT["🧱 Unitarios del dominio (JUnit, AssertJ)<br/>FSRS, máquina de estados de Source, RRF, chunking, validación de citas"]
-    ARCH["🏛️ Arquitectura (ArchUnit, Spring Modulith verify)"]
+    ARCH["🏛️ Arquitectura (Spring Modulith verify)"]
 
     E2E --- PERF --- EVAL --- CT --- IT --- UT --- ARCH
 ```
 
 | Nivel | Herramientas | Alcance | Cuándo |
 |---|---|---|---|
-| Arquitectura | ArchUnit, `ApplicationModules.verify()` | Reglas hexagonales, ciclos, nombres | Cada build |
+| Arquitectura | `ApplicationModules.verify()` | Ciclos, nombres | Cada build |
 | Unitarios | JUnit Jupiter, AssertJ, Mockito, **jqwik** (property-based) | Dominio puro (FSRS, RRF, chunking) | Cada build |
 | Slices | `@WebMvcTest`, `@DataJpaTest`, `@JsonTest` | Adaptadores aislados | Cada build |
 | Integración | **Testcontainers** (`@ServiceConnection`), `@SpringBootTest`, `@EmbeddedKafka` solo para casos simples | Servicio completo con infraestructura real | Cada PR |
@@ -2628,7 +2595,7 @@ class HybridRetrievalIT {
 
     @Container @ServiceConnection
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
+            DockerImageName.parse("pgvector/pgvector:pg18").asCompatibleSubstituteFor("postgres"));
 
     @Autowired HybridRetriever retriever;
     @Autowired TestCorpus corpus;   // fragmentos reales con licencia CC-BY
@@ -2708,18 +2675,15 @@ void answersAreRelevantAndFaithful(GoldenCase golden) {
 
 ## 17. Despliegue, CI/CD y operación
 
-### 17.1 Perfiles de Docker Compose
+### 17.1 Ficheros de Docker Compose
 
-| Perfil | Componentes | RAM aprox. | Para quién |
-|---|---|---|---|
-| `core` (siempre) | gateway, auth, user, notebook, source, ingestion, knowledge, chat, studio, podcast, learning, notification, mcp, PostgreSQL, Kafka (1 nodo), MinIO, Redis | ~9–10 GB | Todos |
-| `ai-local` | Ollama, Speaches (STT/TTS), TEI (reranker) | +6–16 GB (según modelos; GPU recomendada) | Homelab 100 % offline |
-| `observability` | OTel Collector, Prometheus, Grafana, Tempo, Loki | +1,5 GB | Quien quiera operar en serio |
-| `platform` | config-server, discovery-server, Apicurio Registry | +1 GB | Despliegue "completo" que muestra el ecosistema Spring Cloud |
-| `extras` | ClamAV, SearXNG, Docling, Langfuse | +2–3 GB | Funcionalidades opcionales |
-| `dev` | Mailpit, Kafbat UI, pgAdmin | +0,5 GB | Desarrollo |
+| Fichero | Componentes | Para quién |
+|---|---|---|
+| `compose.yaml` (siempre) | Servicios Java (incluidos config-server y discovery-server), PostgreSQL, Redis, almacén S3 y, cuando lleguen, Kafka | Todos |
+| `compose.ai.yaml` | Ollama, Speaches (STT/TTS), TEI (reranker) | Homelab 100 % offline |
+| `compose.observability.yaml` | OTel Collector, Prometheus, Grafana, Tempo, Loki | Quien quiera operar en serio |
 
-> En el perfil `core` sin `platform`, los servicios usan URLs estáticas de Compose y configuración local, de forma que la instalación mínima no depende de Eureka ni de Config Server. Esta flexibilidad la proporcionan los perfiles de Spring (`compose-lite` vs. `compose-platform`).
+Se combinan con `-f` (`docker compose -f compose.yaml -f compose.ai.yaml up -d`). Sin perfiles de Compose ni de Spring: las diferencias entre IDE y Docker van en variables de entorno con `localhost` por defecto (ADR-025). Cada fichero extra se crea con la issue que lo necesita (#113).
 
 **Requisitos de hardware recomendados:**
 
@@ -2729,94 +2693,20 @@ void answersAreRelevantAndFaithful(GoldenCase golden) {
 | Homelab offline (modelo 8B) | 8 núcleos | 32 GB | 8 GB VRAM (NVIDIA/AMD) o Apple Silicon | 60 GB |
 | Pequeño centro educativo (30 usuarios) | 16 núcleos | 64 GB | 24 GB VRAM | 500 GB |
 
-**Extracto de `compose.yaml`:**
-
-```yaml
-name: leairning
-
-x-java-service: &java-service
-  restart: unless-stopped
-  environment:
-    SPRING_PROFILES_ACTIVE: compose
-    JAVA_TOOL_OPTIONS: >-
-      -XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError
-    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-  depends_on:
-    postgres: { condition: service_healthy }
-    kafka:    { condition: service_healthy }
-  deploy:
-    resources:
-      limits: { memory: 640m }
-
-services:
-  gateway:
-    <<: *java-service
-    image: ghcr.io/leairning/gateway-service:${LEAIRNING_VERSION:-latest}
-    ports: ["8080:8080"]
-
-  knowledge-service:
-    <<: *java-service
-    image: ghcr.io/leairning/knowledge-service:${LEAIRNING_VERSION:-latest}
-    deploy:
-      resources:
-        limits: { memory: 1g }
-
-  postgres:
-    image: pgvector/pgvector:pg17
-    environment:
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro   # schemas y usuarios por servicio
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-
-  kafka:
-    image: apache/kafka:4.1.0
-    environment:
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
-      interval: 10s
-
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    volumes: [miniodata:/data]
-
-  ollama:
-    profiles: ["ai-local"]
-    image: ollama/ollama:latest
-    volumes: [ollama:/root/.ollama]
-    deploy:
-      resources:
-        reservations:
-          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
-
-volumes: { pgdata: {}, miniodata: {}, ollama: {} }
-```
-
-> Las versiones de imágenes de infraestructura se fijarán por *digest* y se actualizarán con Renovate; las de este extracto son orientativas.
+El fichero real es `compose.yaml` en la raíz del repositorio.
 
 **Arranque:**
 
 ```bash
 git clone https://github.com/<org>/leairning && cd leairning
 cp .env.example .env                      # dominio, contraseñas, proveedor IA por defecto
-docker compose --profile ai-local --profile observability up -d
+docker compose -f compose.yaml -f compose.ai.yaml -f compose.observability.yaml up -d
 open http://localhost:8080                # el primer usuario registrado es administrador
 ```
 
 ### 17.2 Kubernetes (Helm)
 
-- Chart *umbrella* `leairning` con subcharts por servicio y dependencias opcionales (Bitnami/CloudNativePG para PostgreSQL, **Strimzi** para Kafka, MinIO Operator, kube-prometheus-stack).
+- Chart *umbrella* `leairning` con subcharts por servicio y dependencias opcionales (Bitnami/CloudNativePG para PostgreSQL, **Strimzi** para Kafka, un operador S3, kube-prometheus-stack).
 - `HorizontalPodAutoscaler` por CPU para servicios síncronos y **KEDA** por *consumer lag* para workers (ingestion, studio, podcast, knowledge-indexer).
 - `PodDisruptionBudget`, `NetworkPolicy` (deny-all + allow explícitos), `securityContext` restrictivo, secretos vía External Secrets / SealedSecrets.
 - Probes `startup` / `liveness` / `readiness` mapeadas a Actuator.
@@ -2824,7 +2714,7 @@ open http://localhost:8080                # el primer usuario registrado es admi
 
 ### 17.3 Imágenes y arranque rápido
 
-- Construcción con **Jib** (sin Dockerfile, capas reproducibles) sobre una base JRE 27 mínima (Temurin JRE o *distroless*), multi-arquitectura `amd64`/`arm64`.
+- Construcción con un **Dockerfile multietapa** por servicio (`maven:3-eclipse-temurin-27` para compilar) y una base JRE 27 mínima, multiarquitectura `amd64`/`arm64` con `docker buildx` (ADR-026, #114).
 - **AOT cache de Project Leyden** generado en un *training run* durante el build para reducir el tiempo de arranque y el *warm-up* (NFR-15).
 - Spring AOT (`process-aot`) habilitado; **GraalVM Native Image** documentado como experimento para servicios pequeños (gateway, notification, mcp) — no por defecto, por compatibilidad con librerías de extracción.
 
@@ -2833,7 +2723,7 @@ open http://localhost:8080                # el primer usuario registrado es admi
 ```mermaid
 flowchart LR
     PR["Pull Request"] --> B["Build Maven<br/>(caché, toolchain JDK 27)"]
-    B --> Q["Calidad<br/>ArchUnit · tests unitarios · slices"]
+    B --> Q["Calidad<br/>tests unitarios · slices"]
     Q --> IT["Integración<br/>Testcontainers (matriz por servicio,<br/>solo módulos afectados)"]
     IT --> CT["Contratos<br/>Spring Cloud Contract · oasdiff ·<br/>compatibilidad de esquemas"]
     CT --> SEC["Seguridad<br/>Trivy · Dependency-Check · CodeQL ·<br/>secret scanning"]
@@ -2843,7 +2733,7 @@ flowchart LR
     EV -- "no" --> DONE["✅ PR listo"]
     EVAL --> DONE
 
-    MAIN["Merge a main"] --> IMG["Jib multi-arch → GHCR<br/>SBOM CycloneDX · firma cosign"]
+    MAIN["Merge a main"] --> IMG["docker buildx multi-arch → GHCR<br/>SBOM CycloneDX · firma cosign"]
     IMG --> SMOKE["Smoke test<br/>docker compose up + E2E Playwright"]
     SMOKE --> DOCS["Publicar docs<br/>(OpenAPI, AsyncAPI, sitio)"]
     DOCS --> REL["release-please<br/>tag semver + changelog"]
@@ -2860,7 +2750,7 @@ flowchart LR
 
 | Tarea | Mecanismo |
 |---|---|
-| Backups | `pg_dump` por schema + `mc mirror` de MinIO, cifrados con restic; job programado; restauración probada mensualmente (runbook) |
+| Backups | `pg_dump` por base de datos + copia del bucket con un cliente S3, cifrados con restic; job programado; restauración probada mensualmente (runbook) |
 | Actualizaciones | Migraciones Flyway compatibles hacia atrás (*expand/contract*); despliegues *rolling*; eventos versionados |
 | Reindexado | `POST /api/v1/admin/reindex` con progreso en la UI y conmutación atómica de espacio de embeddings |
 | Gestión de DLT | Panel + endpoint de *replay* |
@@ -2871,62 +2761,23 @@ flowchart LR
 
 ## 18. Estructura del repositorio
 
-Monorepo **Maven multi-módulo** (un único repositorio facilita la revisión del portfolio, los cambios atómicos de contratos y la CI incremental; cada servicio sigue siendo desplegable de forma independiente).
+Un repositorio con **módulos Maven independientes**, sin POM padre (ADR-021). Cada servicio compila con `mvn -f <modulo>/pom.xml verify` y es desplegable por separado.
 
 ```
 leairning/
-├── pom.xml                              # parent: Java 27, plugins, módulos
-├── bom/                                 # leairning-bom
-├── contracts/
-│   ├── events/                          # JSON Schema + ejemplos + generador de records
-│   ├── grpc/                            # retrieval.proto, ...
-│   └── openapi/                         # OpenAPI exportados (para oasdiff)
-├── libs/
-│   ├── starter-security/
-│   ├── starter-observability/
-│   ├── starter-messaging/
-│   ├── starter-ai/
-│   └── test-support/
-├── services/
-│   ├── gateway-service/
-│   ├── auth-server/
-│   ├── config-server/
-│   ├── discovery-server/
-│   ├── user-service/
-│   ├── notebook-service/
-│   ├── source-service/
-│   ├── ingestion-service/
-│   ├── knowledge-service/
-│   ├── chat-service/
-│   ├── studio-service/
-│   ├── podcast-service/
-│   ├── learning-service/
-│   ├── notification-service/
-│   └── mcp-server/
-├── web-app/                             # React + TypeScript + Vite
-├── evals/
-│   ├── golden-dataset/                  # documentos con licencia abierta + Q&A de referencia
-│   └── eval-runner/
-├── e2e/                                 # Playwright
-├── perf/                                # Gatling
-├── infra/
-│   ├── compose/                         # compose.yaml + perfiles + .env.example
-│   ├── postgres/init/                   # schemas y usuarios por servicio
-│   ├── kafka/topics.yaml                # definición declarativa de topics
-│   ├── observability/                   # otel-collector, prometheus, grafana dashboards (JSON), loki, tempo
-│   └── helm/leairning/
-├── config-repo/                         # configuración para Spring Cloud Config (perfil native)
-├── docs/                                # sitio de documentación, ADRs, runbooks, C4
-├── .github/
-│   ├── workflows/
-│   ├── ISSUE_TEMPLATE/
-│   └── PULL_REQUEST_TEMPLATE.md
-├── CONTRIBUTING.md
-├── CODE_OF_CONDUCT.md
-├── SECURITY.md
-├── LICENSE                              # Apache-2.0
-└── README.md
+├── api-gateway/  auth-server/  config-server/  discovery-server/
+├── notebook-service/  source-service/      # y el resto de servicios, uno por carpeta
+├── config-repo/                            # configuración para Spring Cloud Config (perfil native)
+├── docker/postgres/                        # init-databases.sql: una BD y un usuario por servicio
+├── .docs/                                  # este documento, specs NNN-*.md, prácticas
+│   └── adr/                                # ADRs en formato MADR (desde ADR-017)
+├── .factory/                               # software factory (agnóstica al stack)
+├── .github/                                # workflows, plantillas de issues y PR
+├── compose.yaml                            # + compose.ai.yaml / compose.observability.yaml cuando lleguen
+├── AGENTS.md  README.md  LICENSE
 ```
+
+Carpetas que se añadirán con su issue: `web-app/`, `contracts/`, `evals/`, `e2e/`, `perf/`, `infra/helm/` (ADR-030).
 
 ---
 
@@ -2934,11 +2785,13 @@ leairning/
 
 ### 19.1 Índice de ADRs
 
+Desde ADR-017, cada ADR es un fichero MADR en `.docs/adr/` (ADR-029). Las ADR 001 a 016 se mantienen en esta sección.
+
 | ADR | Decisión | Estado | Alternativas descartadas |
 |---|---|---|---|
 | ADR-001 | **Microservicios** con bounded contexts DDD | Aceptada | Monolito modular (Spring Modulith) |
 | ADR-002 | **Java 27** como versión objetivo, con compatibilidad verificada en Java 25 LTS | Aceptada | Solo Java 25 LTS |
-| ADR-003 | **Spring Boot 4.1.x** fijado por compatibilidad con Spring AI 2.0 | Aceptada | Boot 4.2 (pendiente de soporte de Spring AI) |
+| ADR-003 | **Spring Boot 4.1.x** fijado por compatibilidad con Spring AI 2.0 | Sustituida por ADR-017 | Boot 4.2 (pendiente de soporte de Spring AI) |
 | ADR-004 | **PostgreSQL + pgvector** como almacén vectorial | Aceptada | Qdrant, Milvus, Weaviate, Elasticsearch/OpenSearch |
 | ADR-005 | **Outbox con Spring Modulith** Event Publication Registry | Aceptada | Debezium CDC, publicación directa |
 | ADR-006 | **gRPC** para la Retrieval API interna | Aceptada | REST/JSON, RSocket |
@@ -2946,12 +2799,26 @@ leairning/
 | ADR-008 | **Apache Kafka (KRaft)** como bus de eventos | Aceptada | RabbitMQ, NATS, Redis Streams |
 | ADR-009 | **CloudEvents + JSON Schema + Apicurio** | Aceptada | Avro + Confluent Schema Registry, Protobuf |
 | ADR-010 | Gateway en variante **WebFlux** | Aceptada | Gateway Server Web MVC |
-| ADR-011 | **Claim check** en MinIO para contenido extraído | Aceptada | Payload completo en Kafka (mensajes grandes) |
+| ADR-011 | **Claim check** en el almacén S3 para contenido extraído | Aceptada | Payload completo en Kafka (mensajes grandes) |
 | ADR-012 | **FSRS** como algoritmo de repetición espaciada | Aceptada | SM-2 (Anki clásico), Leitner |
-| ADR-013 | **Database-per-service** en un clúster PostgreSQL compartido (schemas aislados) | Aceptada | Una instancia por servicio, BD compartida |
+| ADR-013 | **Database-per-service** en un clúster PostgreSQL compartido (schemas aislados) | Sustituida por ADR-024 | Una instancia por servicio, BD compartida |
 | ADR-014 | Patrón **BFF**: tokens solo en el servidor | Aceptada | Tokens en la SPA (PKCE público) |
 | ADR-015 | **Búsqueda híbrida + reranking** por defecto | Aceptada | Solo vectorial |
 | ADR-016 | **Prompts versionados como código** | Aceptada | Prompts en BD editables sin versionado |
+| [ADR-017](adr/0017-versiones-spring.md) | **Spring Boot 4.2.x + Spring Cloud 2026.0.x + Spring AI 2.1.x** (sustituye ADR-003) | Aceptada | Bajar a Boot 4.1 + Spring AI 2.0 |
+| [ADR-018](adr/0018-nombre-api-gateway.md) | Gateway llamado **`api-gateway`** | Aceptada | `gateway-service` |
+| [ADR-019](adr/0019-paquete-raiz.md) | Paquete raíz **`dev.marcos.<servicio>`**; los `ce_type` siguen siendo `com.leairning.*` | Aceptada | `com.leairning.<servicio>` |
+| [ADR-020](adr/0020-capas-planas.md) | **Paquete por concepto y capas planas** (`Practicas-Java.md`) | Aceptada | Hexagonal con ArchUnit en todos o solo en los servicios con IA |
+| [ADR-021](adr/0021-modulos-independientes.md) | **Módulos Maven independientes**, sin POM padre ni BOM general; cada módulo importa los BOM oficiales | Aceptada | POM padre + `leairning-bom` y `leairning-starter-security` (#26, cerrada «not planned»); solo un BOM |
+| [ADR-022](adr/0022-almacen-s3.md) | **Almacén compatible con S3** (RustFS en desarrollo) vía SDK de AWS v2 | Aceptada | MinIO (imágenes ya no descargables) |
+| [ADR-023](adr/0023-postgresql-18.md) | **PostgreSQL 18** (`pgvector/pgvector:pg18` con knowledge-service) | Aceptada | PostgreSQL 17 |
+| [ADR-024](adr/0024-base-de-datos-por-servicio.md) | **Una base de datos y un usuario por servicio** en un clúster compartido (sustituye ADR-013) | Aceptada | Schema por servicio en una sola BD; una instancia por servicio |
+| [ADR-025](adr/0025-ficheros-compose.md) | **`compose.ai.yaml` y `compose.observability.yaml` con `-f`**, sin perfiles de Compose ni de Spring | Aceptada | Perfiles de Compose + perfiles de Spring `compose-lite`/`compose-platform` |
+| [ADR-026](adr/0026-dockerfiles.md) | **Dockerfile multietapa** por servicio; multiarquitectura con `docker buildx` | Aceptada | Jib |
+| [ADR-027](adr/0027-actuator-mismo-puerto.md) | **Actuator en el mismo puerto**, exposición mínima | Aceptada | Puerto de gestión `+1000` |
+| [ADR-028](adr/0028-web-en-el-mvp.md) | **Web mínima en el MVP** (cuadernos, fuentes, chat) | Aceptada | MVP solo por API, web después |
+| [ADR-029](adr/0029-adrs-en-ficheros-madr.md) | Documentación en `.docs/`; **un fichero MADR por ADR** en `.docs/adr/`; las ADR 001 a 016 siguen en §19 | Aceptada | ADRs como entradas de §19; mover todo a `docs/` |
+| [ADR-030](adr/0030-carpetas-config-repo-docker.md) | **`config-repo/` y `docker/`** sin punto, `compose.yaml` en la raíz (decidido en #18, spec 008) | Aceptada | `.config-repo/` y `.docker/`; `infra/postgres/init/` e `infra/compose/` de §18 |
 
 ### 19.2 ADR-001 (ejemplo completo en formato MADR)
 
@@ -2972,12 +2839,12 @@ leairning/
 **Consecuencias positivas.** Escalado por consumer lag de los workers; aislamiento de fallos; límites de dominio impuestos por la red; contratos explícitos (OpenAPI/AsyncAPI/proto) que facilitan contribuciones externas; demuestra patrones distribuidos (outbox, sagas, idempotencia).
 
 **Consecuencias negativas y mitigaciones.**
-- *Mayor consumo de memoria (≈ 15 JVM)* → perfiles de Compose, límites de memoria ajustados, AOT cache, servicios de plataforma opcionales.
+- *Mayor consumo de memoria (≈ 15 JVM)* → ficheros Compose opcionales, límites de memoria ajustados, AOT cache, servicios de plataforma opcionales.
 - *Consistencia eventual* → réplicas locales de lectura, estados explícitos en la UI ("procesando…"), reconciliación nocturna.
 - *Complejidad operativa* → observabilidad completa desde el día 1, runbooks, `docker compose up` como única instrucción.
-- *Riesgo de "monolito distribuido"* → las librerías compartidas solo contienen contratos y preocupaciones transversales; prohibido compartir entidades de dominio (regla ArchUnit).
+- *Riesgo de "monolito distribuido"* → las librerías compartidas solo contienen contratos y preocupaciones transversales; prohibido compartir entidades de dominio (revisión en PR).
 
-**Nota.** Cada servicio está construido internamente como un módulo hexagonal verificable con Spring Modulith, por lo que una futura consolidación (p. ej. una edición "LeAIrning Lite" de 3 procesos) sería viable agrupando módulos sin reescribir el dominio.
+**Nota.** Cada servicio está organizado por conceptos de negocio (ver §6.5), por lo que una futura consolidación (p. ej. una edición "LeAIrning Lite" de 3 procesos) sería viable agrupando módulos.
 
 ### 19.3 ADR-002 (resumen): Java 27 no-LTS
 
@@ -3002,10 +2869,11 @@ gantt
     auth-server + gateway BFF + resource servers      :f0b, after f0, 14d
 
     section Fase 1 · MVP RAG
-    notebook + source + MinIO presigned               :f1, after f0b, 14d
+    notebook + source + almacén S3 presigned     :f1, after f0b, 14d
     ingestion (PDF, DOCX, URL, texto) + Kafka outbox  :f1b, after f1, 21d
     knowledge (pgvector, híbrido, gRPC)               :f1c, after f1b, 21d
     chat RAG con citas + SSE + memoria                :f1d, after f1c, 21d
+    web-app mínima (cuadernos, fuentes, chat)        :f1w, after f1, 42d
     Observabilidad base (OTel, Grafana)               :f1e, after f0b, 60d
 
     section Fase 2 · Aprendizaje
@@ -3104,7 +2972,7 @@ gantt
 **Datos y mensajería**
 - Apache Kafka — https://kafka.apache.org/
 - pgvector — https://github.com/pgvector/pgvector
-- MinIO — https://min.io/
+- RustFS — https://rustfs.com/
 - Apicurio Registry — https://www.apicur.io/registry/
 - CloudEvents — https://cloudevents.io/
 

@@ -10,6 +10,7 @@ La documentación está en `.docs`:
 - `.docs/LeAIrning-Documento-de-Arquitectura.md`: descripción del proyecto. Sus puertos y decisiones mandan.
 - `.docs/Practicas-Java.md`: prácticas de Java del proyecto. Léelo antes de escribir o modificar código Java y síguelo.
 - `.docs/NNN-*.md`: un documento por bloque de trabajo (001 infraestructura, 002 login, ...).
+- `.docs/adr/NNNN-*.md`: decisiones de arquitectura (MADR), indexadas en §19 del documento de arquitectura.
 
 Usa context7 para obtener la documentación más actualizada de todo.
 
