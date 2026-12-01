@@ -3,8 +3,11 @@
 # Uso: job new <issue#> [low|medium|high] | show <id> | move <id> <stage> [motivo]
 #      job gate <id> pass|fail [log] | review <id> <rol> pass|changes [fichero]
 #      job pr <id> <num> <url> | cost <id> <usd> <seg> | human-approve <id>
+#      job dir <id> | resume <id> <indicación>
 set -euo pipefail
-JOBS="$(cd "$(dirname "$0")/../jobs" && pwd)"
+# Siempre en el checkout principal, aunque se llame desde un worktree.
+ROOT="$(dirname "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)")"
+JOBS="$ROOT/.factory/jobs"
 MAX_ROUNDS="${FACTORY_MAX_ROUNDS:-3}"
 
 die()  { echo "job: $*" >&2; exit 1; }
@@ -59,6 +62,7 @@ case "$cmd" in
         cost:{usd:0,seconds:0},needs_human:null,history:[{from:null,to:"intake",at:$at}]}' >"$(file "$id")"
     echo "$id" ;;
   show)  need "$1"; cat "$(file "$1")" ;;
+  dir)   need "$1"; echo "$JOBS/$1" ;;
   move)  need "$1"; move "$@" ;;
   gate)
     need "$1"; [[ $(q "$1" .stage) == gate ]] || die "el job no está en gate"
@@ -75,5 +79,19 @@ case "$cmd" in
   human-approve)
     need "$1"; [[ $(q "$1" .stage) == needs_human ]] || die "el job no está en needs_human"
     save "$1" '.needs_human=null'; go "$1" merge ;;
-  *) sed -n '2,6p' "$0" >&2; exit 1 ;;
+  resume)
+    need "$1"; [[ -n ${2:-} ]] || die "resume exige una indicación"
+    st=$(q "$1" .stage); back=intake
+    [[ $st =~ ^(needs_human|needs_clarification)$ ]] || die "el job no está bloqueado"
+    if [[ $st == needs_human ]]; then
+      back=$(q "$1" '[.history[]|select(.to=="needs_human" and .from!="needs_human")]|last|.from')
+    fi
+    case $back in
+      needs_clarification) back=intake ;;
+      gate|review|approve) back=build; save "$1" '.round+=1' ;;
+      merge) die "en merge usa human-approve" ;;
+    esac
+    save "$1" --arg t "$2" --arg at "$(now)" '.notes += [{at:$at,round:.round,text:$t}] | .needs_human=null'
+    go "$1" "$back" ;;
+  *) sed -n '2,7p' "$0" >&2; exit 1 ;;
 esac

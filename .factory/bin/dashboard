@@ -1,48 +1,454 @@
-#!/usr/bin/env bash
-# Genera factory/dashboard.html (HTML básico, sin JS) desde factory/jobs/*/job.json.
-# Uso: dashboard [--open] [--watch]   (--watch regenera cada 3 s; la página se recarga sola cada 5 s)
-set -euo pipefail
-F="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$F/dashboard.html"
+#!/usr/bin/env python3
+"""Tablero local de la factory en http://127.0.0.1:8787. Uso: dashboard [--port N] [--open]
 
-render() {
-  find "$F/jobs" -name job.json -exec cat {} + | jq -rs --arg now "$(date '+%F %T')" '
-    def idx: {intake:0,needs_clarification:0,spec:1,build:2,gate:3,review:4,approve:5,merge:6,merged:7}[.] // 0;
-    def pos: ([.history[].to | select(. != "needs_human" and . != "rejected")] | last) | idx;
-    def pr: if .pr and (.pr.url | startswith("https://"))
-            then "<a href=\"" + (.pr.url | @html) + "\">#" + (.pr.number | tostring) + "</a>"
-            else "-" end;
-    sort_by(.id) as $j |
-    "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"5\">",
-    "<title>Software Factory</title>",
-    "<style>body{font-family:sans-serif;margin:20px}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}table{border-collapse:collapse}.bad{color:#b00}.ok{color:#080}</style></head><body>",
-    "<h1>Software Factory</h1>",
-    ([$j[] | select(.stage != "merged" and .stage != "rejected")] | length) as $act |
-    ([$j[] | select(.stage == "needs_human")] | length) as $nh |
-    ([$j[] | select(.stage == "merged")] | length) as $mg |
-    ([$j[].cost.usd] | add // 0) as $usd |
-    (@html "<p>\($j|length) jobs · activos: \($act) · needs_human: \($nh) · merged: \($mg) · coste: $\($usd) · actualizado \($now)</p>"),
-    "<table><tr><th>Job</th><th>Progreso</th><th>Etapa</th><th>Riesgo</th><th>Ronda</th><th>Gate</th><th>Reviews</th><th>PR</th><th>Coste</th><th>Nota</th></tr>",
-    ($j[] | .round as $r |
-      (([.gate[] | select(.round == $r)] | last | .status) // "-") as $g |
-      ([.reviews[] | select(.round == $r) | "\(.role):\(.verdict)"] | join(" ")) as $rv |
-      "<tr><td>" + (.id|@html) + "</td><td><progress value=\"" + (pos|tostring) + "\" max=\"7\"></progress></td>"
-      + "<td class=\"" + (if .stage == "needs_human" or .stage == "rejected" then "bad" elif .stage == "merged" then "ok" else "" end) + "\">" + (.stage|@html) + "</td>"
-      + "<td>" + (.risk|@html) + "</td><td>" + (.round|tostring) + "</td>"
-      + "<td class=\"" + (if $g == "fail" then "bad" elif $g == "pass" then "ok" else "" end) + "\">" + $g + "</td>"
-      + "<td>" + ($rv|@html) + "</td><td>" + pr + "</td>"
-      + "<td>$" + (.cost.usd|tostring) + "</td><td>" + ((.needs_human // "")|@html) + "</td></tr>"),
-    "</table>",
-    (if ($j|length) == 0 then "<p>Sin jobs. Crea uno: <code>factory/bin/job new 1 low</code></p>" else empty end),
-    "</body></html>"' >"$OUT.tmp"
-  mv "$OUT.tmp" "$OUT"
-}
+Lee .factory/jobs/*/job.json del checkout principal, issues con `gh` y diffs con `git`.
+Las indicaciones pasan por `job resume` (único escritor de job.json) y lanzan `claude -p`.
+"""
+import argparse
+import json
+import os
+import re
+import secrets
+import signal
+import subprocess
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-render
-echo "$OUT"
-for a in "$@"; do
-  case "$a" in
-    --open)  open "$OUT" ;;
-    --watch) while sleep 3; do render; done ;;
-  esac
-done
+BIN = Path(__file__).resolve().parent
+ROOT = Path(subprocess.check_output(
+    ["git", "-C", str(BIN), "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True).strip()).parent
+JOBS = ROOT / ".factory" / "jobs"
+JOB = str(BIN / "job")
+ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-\d{4,}$")
+MAX_DIFF = 1 << 20
+MAX_BODY = 64 * 1024
+AGENTS = {"intake": "intake", "spec": "spec-writer", "build": "builder", "gate": "builder",
+          "review": "builder", "approve": "builder"}
+DENY = ["Bash(.factory/bin/job human-approve *)", "Bash(.factory/bin/job resume *)"]
+PORT = 8787
+CACHE = {}           # clave -> (instante, valor) de las llamadas a gh
+PROCS = {}           # id de job -> Popen de los agentes lanzados por este servidor
+LOCK = threading.Lock()
+
+
+class HttpError(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def run(cmd, cwd=ROOT, check=True):
+    r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if check and r.returncode:
+        raise RuntimeError((r.stderr or r.stdout).strip() or "%s falló" % cmd[0])
+    return r.stdout
+
+
+def cached(key, fn, ttl=60):
+    hit = CACHE.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    val = fn()
+    CACHE[key] = (time.time(), val)
+    return val
+
+
+def gh_issue(n):
+    def fetch():
+        i = json.loads(run(["gh", "api", "repos/{owner}/{repo}/issues/%d" % n,
+                            "-H", "Accept: application/vnd.github.full+json"]))
+        return {"number": n, "title": i.get("title", ""), "url": i.get("html_url", ""),
+                "labels": [l["name"] for l in i.get("labels", [])], "body_html": i.get("body_html") or ""}
+    return cached(("issue", n), fetch)
+
+
+# --- jobs ---
+
+def job_path(jid):
+    p = JOBS / jid / "job.json"
+    if not ID_RE.match(jid) or not p.is_file():
+        raise HttpError(404, "job no encontrado")
+    return p
+
+
+def read_job(jid):
+    return json.loads(job_path(jid).read_text())
+
+
+def load_jobs():
+    out = []
+    for p in sorted(JOBS.glob("*/job.json")):
+        if ID_RE.match(p.parent.name):
+            try:
+                out.append(json.loads(p.read_text()))
+            except (OSError, ValueError):
+                pass
+    return out
+
+
+def column(job):
+    """Columna del tablero: la fase en la que está o en la que se quedó bloqueado."""
+    st = job["stage"]
+    if st in ("needs_clarification", "rejected"):
+        return "intake"
+    if st == "needs_human":
+        froms = [h.get("from") for h in job.get("history", [])
+                 if h.get("to") == "needs_human" and h.get("from") != "needs_human"]
+        c = froms[-1] if froms and froms[-1] else "intake"
+        return "intake" if c == "needs_clarification" else c
+    return st
+
+
+def inside(base, rel):
+    """Ruta `rel` resuelta dentro de `base`, o None si se sale."""
+    if not rel:
+        return None
+    base = base.resolve()
+    p = (base / rel).resolve()
+    return p if base in p.parents and p.is_file() else None
+
+
+def tail(path, lines=120):
+    if not path:
+        return ""
+    return "".join(path.read_text(errors="replace").splitlines(keepends=True)[-lines:])
+
+
+def agent_running(jid):
+    p = PROCS.get(jid)
+    if p and p.poll() is None:
+        return True
+    try:  # agente lanzado por otro servidor del tablero
+        os.kill(int((JOBS / jid / "logs" / "agent.pid").read_text()), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def agent_log(jid, limit=400):
+    logs = sorted((JOBS / jid / "logs").glob("agent-*.jsonl"))
+    if not logs:
+        return []
+    out = []
+    for line in logs[-1].read_text(errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:
+            out.append({"kind": "raw", "text": line})
+            continue
+        t = e.get("type")
+        if t == "system" and e.get("subtype") == "init":
+            out.append({"kind": "info", "text": "Sesión iniciada (%s)" % e.get("model", "?")})
+        elif t == "assistant":
+            for c in e.get("message", {}).get("content", []):
+                if c.get("type") == "text" and c.get("text", "").strip():
+                    out.append({"kind": "text", "text": c["text"].strip()})
+                elif c.get("type") == "tool_use":
+                    inp = c.get("input", {})
+                    arg = inp.get("command") or inp.get("file_path") or inp.get("pattern") or json.dumps(inp)[:200]
+                    out.append({"kind": "tool", "text": "%s  %s" % (c.get("name"), arg)})
+        elif t == "result":
+            out.append({"kind": "error" if e.get("is_error") else "result",
+                        "text": "Fin: %s · $%.2f · %ds" % (e.get("subtype", ""), e.get("total_cost_usd") or 0,
+                                                          (e.get("duration_ms") or 0) // 1000)})
+    return out[-limit:]
+
+
+# --- git ---
+
+def branch_and_worktree(n):
+    prefix = "refs/heads/feat/%d-" % n
+    for block in run(["git", "worktree", "list", "--porcelain"]).split("\n\n"):
+        f = dict(l.split(" ", 1) for l in block.splitlines() if " " in l)
+        if f.get("branch", "").startswith(prefix):
+            return f["branch"][len("refs/heads/"):], f["worktree"]
+    refs = run(["git", "for-each-ref", "--format=%(refname:short)", prefix + "*"]).split()
+    return (refs[0] if refs else None), None
+
+
+def diff(job):
+    n = job["issue"]["number"]
+    br, wt = branch_and_worktree(n)
+    if wt:
+        base = run(["git", "merge-base", "main", "HEAD"], cwd=wt).strip()
+        text = run(["git", "diff", base], cwd=wt)
+        for f in run(["git", "ls-files", "-z", "--others", "--exclude-standard"], cwd=wt).split("\0"):
+            if len(text) > MAX_DIFF:
+                break
+            if f:
+                text += run(["git", "diff", "--no-index", "--", "/dev/null", f], cwd=wt, check=False)
+        source = "rama %s, con cambios sin commit" % br
+    elif br:
+        text, source = run(["git", "diff", "main...%s" % br]), "rama %s" % br
+    elif job.get("pr"):
+        text, source = run(["gh", "pr", "diff", str(job["pr"]["number"])]), "gh pr diff %s" % job["pr"]["number"]
+    else:
+        text, source = "", "sin rama feat/%d-* ni PR" % n
+    raw = text.encode()
+    cut = len(raw) > MAX_DIFF
+    if cut:
+        text = raw[:MAX_DIFF].decode(errors="ignore")
+    return {"source": source, "text": text, "truncated": cut}
+
+
+# --- vistas ---
+
+def state():
+    warning = None
+    try:
+        issues = cached("issues", lambda: json.loads(run(
+            ["gh", "issue", "list", "--label", "factory", "--state", "open", "--limit", "500",
+             "--json", "number,title,labels,url"])))
+    except (RuntimeError, ValueError, OSError) as e:
+        issues, warning = [], "GitHub no disponible: %s" % str(e)[:200]
+    open_ = {i["number"]: i for i in issues}
+    jobs = []
+    for j in load_jobs():
+        n = j["issue"]["number"]
+        info = open_.get(n)
+        if not info and not warning:
+            try:
+                info = gh_issue(n)
+            except (RuntimeError, ValueError, OSError):
+                info = None
+        gates = j.get("gate") or []
+        jobs.append({"id": j["id"], "issue": n, "title": (info or {}).get("title", ""), "stage": j["stage"],
+                     "column": column(j), "risk": j.get("risk"), "round": j.get("round"),
+                     "gate": gates[-1]["status"] if gates else None, "pr": j.get("pr"),
+                     "cost": j.get("cost", {}).get("usd", 0), "needs_human": j.get("needs_human"),
+                     "agent": agent_running(j["id"])})
+    with_job = {j["issue"] for j in jobs}
+    backlog = [{"number": i["number"], "title": i["title"], "url": i.get("url", ""),
+                "labels": [l["name"] for l in i.get("labels", [])],
+                "blocked": any(l["name"] == "blocked" for l in i.get("labels", []))}
+               for i in issues if i["number"] not in with_job]
+    return {"jobs": jobs, "backlog": backlog, "warning": warning}
+
+
+def detail(jid):
+    job = read_job(jid)
+    d = JOBS / jid
+    gates = job.get("gate") or []
+    reviews = []
+    for r in job.get("reviews") or []:
+        p = inside(d, r.get("file"))
+        reviews.append(dict(r, content=p.read_text(errors="replace") if p else None))
+    return {"job": job, "column": column(job), "gate_log": tail(inside(d, gates[-1].get("log")) if gates else None),
+            "reviews": reviews, "agent": {"running": agent_running(jid), "log": agent_log(jid)}}
+
+
+# --- agente ---
+
+def prompt_for(job, text, cwd):
+    n = job["issue"]["number"]
+    try:
+        title = gh_issue(n)["title"]
+    except (RuntimeError, ValueError, OSError):
+        title = ""
+    return "\n".join([
+        "Job de la factory: %s (fase %s, ronda %s)." % (job["id"], job["stage"], job["round"]),
+        "Issue #%d: %s. Léelo con `gh issue view %d`." % (n, title, n),
+        "Directorio de trabajo: %s" % cwd,
+        "Carpeta del job (logs, reviews, evidencia): %s" % (JOBS / job["id"]),
+        "Comandos: `.factory/bin/job` y `.factory/bin/gate <id>` (no `factory/bin`).",
+        "Motivo del bloqueo: %s" % job.get("_blocked", "-"),
+        "",
+        "Indicación del humano:",
+        text,
+    ])
+
+
+def command(agent):
+    budget = os.environ.get("FACTORY_BUDGET_USD", "5")
+    base = ["claude", "-p", "--agent", agent, "--max-budget-usd", budget, "--output-format", "stream-json", "--verbose"]
+    if agent == "intake":
+        return base + ["--permission-mode", "manual", "--allowedTools", "Bash(.factory/bin/job *)",
+                       "Bash(gh issue view *)", "--disallowedTools", *DENY]
+    return base + ["--permission-mode", "acceptEdits",
+                   "--allowedTools", "Bash(.factory/bin/gate *)", "Bash(.factory/bin/job *)",
+                   "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git add *)", "Bash(git commit *)",
+                   "--disallowedTools", *DENY, "Bash(git push *)", "Edit(.factory/bin/**)", "Edit(.github/**)"]
+
+
+def watch(jid, proc, log, pidfile):
+    proc.wait()
+    try:
+        result = None
+        for line in log.read_text(errors="replace").splitlines():
+            if line.startswith("{") and '"result"' in line:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("type") == "result":
+                    result = e
+        if result:
+            run([JOB, "cost", jid, str(result.get("total_cost_usd") or 0),
+                 str(round((result.get("duration_ms") or 0) / 1000))], check=False)
+    finally:
+        pidfile.unlink(missing_ok=True)
+
+
+def resume(jid, text):
+    with LOCK:
+        if agent_running(jid):
+            raise HttpError(409, "ya hay un agente en marcha en este job")
+        job = read_job(jid)
+        if job["stage"] not in ("needs_human", "needs_clarification"):
+            raise HttpError(409, "el job no está bloqueado")
+        col = column(job)
+        agent = AGENTS.get(col)
+        if not agent:
+            raise HttpError(409, "en %s no se lanza agente: usa job human-approve" % col)
+        cwd = ROOT
+        if agent != "intake":
+            br, wt = branch_and_worktree(job["issue"]["number"])
+            if not wt:
+                raise HttpError(409, "no hay worktree de feat/%d-*: créalo con la skill new-feature"
+                                % job["issue"]["number"])
+            cwd = Path(wt)
+        blocked = job.get("needs_human") or job["stage"]
+        try:
+            run([JOB, "resume", jid, text])
+        except RuntimeError as e:
+            raise HttpError(409, str(e))
+        job = dict(read_job(jid), _blocked=blocked)
+        logs = JOBS / jid / "logs"
+        logs.mkdir(exist_ok=True)
+        log = logs / ("agent-%s.jsonl" % time.strftime("%Y%m%dT%H%M%S"))
+        with log.open("wb") as out:
+            proc = subprocess.Popen(command(agent), cwd=str(cwd), stdin=subprocess.PIPE, stdout=out,
+                                    stderr=subprocess.STDOUT, start_new_session=True)
+        pidfile = logs / "agent.pid"
+        pidfile.write_text(str(proc.pid))
+        PROCS[jid] = proc
+        try:
+            proc.stdin.write(prompt_for(job, text, cwd).encode())
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        threading.Thread(target=watch, args=(jid, proc, log, pidfile), daemon=True).start()
+        return {"agent": agent, "stage": job["stage"], "log": log.name}
+
+
+def stop(jid):
+    read_job(jid)
+    p = PROCS.get(jid)
+    if not p or p.poll() is not None:
+        raise HttpError(409, "no hay agente de este tablero en marcha")
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    return {"stopped": True}
+
+
+# --- HTTP ---
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "factory-dashboard"
+
+    def log_message(self, *a):
+        pass
+
+    def origins(self):
+        hosts = ["127.0.0.1:%d" % PORT, "localhost:%d" % PORT]
+        return hosts, ["http://" + h for h in hosts]
+
+    def check(self, post):
+        hosts, origins = self.origins()
+        origin = self.headers.get("Origin")
+        if self.headers.get("Host") not in hosts or (origin is not None and origin not in origins):
+            raise HttpError(403, "Host u Origin ajeno")
+        if post:
+            if origin not in origins:
+                raise HttpError(403, "falta Origin")
+            if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+                raise HttpError(415, "se espera application/json")
+
+    def send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def handle_any(self, post):
+        try:
+            self.check(post)
+            path = self.path.split("?", 1)[0]
+            m = re.match(r"^/api/jobs/([^/]+)(?:/(diff|resume|stop))?$", path)
+            if not post and path == "/":
+                nonce = secrets.token_urlsafe(16)
+                html = (BIN / "dashboard.html").read_text().replace("__NONCE__", nonce)
+                csp = ("default-src 'none'; script-src 'nonce-%s'; style-src 'unsafe-inline'; "
+                       "connect-src 'self'; img-src https: data:" % nonce)
+                return self.send(200, html.encode(), "text/html; charset=utf-8", {"Content-Security-Policy": csp})
+            if not post and path == "/api/state":
+                return self.send(200, state())
+            im = re.match(r"^/api/issues/(\d{1,9})$", path)
+            if not post and im:
+                return self.send(200, gh_issue(int(im.group(1))))
+            if m and not post and m.group(2) in (None, "diff"):
+                job_path(m.group(1))
+                return self.send(200, diff(read_job(m.group(1))) if m.group(2) else detail(m.group(1)))
+            if m and post and m.group(2) in ("resume", "stop"):
+                job_path(m.group(1))
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > MAX_BODY:
+                    raise HttpError(413, "petición demasiado grande")
+                try:
+                    body = json.loads(self.rfile.read(n) or b"{}")
+                except ValueError:
+                    raise HttpError(400, "JSON inválido")
+                if m.group(2) == "stop":
+                    return self.send(200, stop(m.group(1)))
+                text = body.get("text") if isinstance(body, dict) else None
+                if not isinstance(text, str) or not text.strip():
+                    raise HttpError(400, "la indicación está vacía")
+                return self.send(202, resume(m.group(1), text.strip()))
+            raise HttpError(404, "no encontrado")
+        except HttpError as e:
+            self.send(e.code, {"error": str(e)})
+        except (RuntimeError, OSError, ValueError) as e:
+            self.send(502, {"error": str(e)[:500]})
+
+    def do_GET(self):
+        self.handle_any(False)
+
+    def do_POST(self):
+        self.handle_any(True)
+
+
+def main():
+    global PORT
+    ap = argparse.ArgumentParser(description="Tablero local de la factory")
+    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--open", action="store_true")
+    a = ap.parse_args()
+    PORT = a.port
+    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    srv.daemon_threads = True
+    url = "http://127.0.0.1:%d" % PORT
+    print(url, flush=True)
+    if a.open:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
