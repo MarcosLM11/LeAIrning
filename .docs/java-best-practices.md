@@ -1,0 +1,202 @@
+# Java best practices
+
+Prácticas, estilo y formato tomados de `user-service`, como referencia para futuros microservicios.
+
+Plataforma: Java 27, Spring Boot 4.2, Maven. Cada microservicio es un proyecto Maven independiente.
+
+## 1. Estructura y nombres
+
+- Paquete raíz `dev.marcos.<servicio>` (`dev.marcos.userservice`), plano.
+- `Xxx` (entidad), `XxxRepository`, `XxxService`, `XxxController`, `XxxDTOs`, `XxxServiceApplication`.
+
+## 2. Capas
+
+```
+Controller → Service → Repository
+```
+
+- El controlador solo trata HTTP: valida, delega y convierte a DTO.
+- El servicio trabaja con entidades y `Optional`; no conoce HTTP.
+- La entidad nunca se devuelve al cliente.
+
+## 3. Estilo Java
+
+- `var` para variables locales.
+- Inyección por constructor: `@RequiredArgsConstructor` y campos `private final`.
+- Referencias a método cuando bastan: `.map(UserResponse::toResponse)`.
+- `Optional` como valor de retorno, transformado con `map`.
+
+## 4. DTOs
+
+- Records anidados en `XxxDTOs`: `XxxRequest` y `XxxResponse`.
+- Se importan por su tipo anidado (`import dev.marcos.userservice.UserDTOs.UserResponse;`) para no escribir el prefijo.
+- Conversión con métodos estáticos: `XxxResponse.toResponse(entidad)` y `XxxRequest.toXxx(request)`.
+- Validación con Bean Validation en el request (`@NotBlank`, `@Email`) y `@Valid` en el controlador.
+- La respuesta no expone datos sensibles como `password`.
+- `@Builder` en records con muchos campos.
+
+## 5. Entidades y persistencia
+
+- Lombok: `@Builder`, `@Getter`, `@Setter`, `@AllArgsConstructor`, `@NoArgsConstructor`.
+- Id `UUID` con `@GeneratedValue(strategy = GenerationType.UUID)`.
+- Fechas `Instant` con `@CreationTimestamp` y `@UpdateTimestamp`.
+- Nombre de tabla explícito y en plural: `@Table(name = "users")`.
+- Repositorio que extiende `JpaRepository<Xxx, UUID>`.
+
+## 6. API REST
+
+- Rutas versionadas y en plural: `/api/v1/users`.
+- Los controladores devuelven `ResponseEntity`.
+
+| Operación | Ruta | Respuesta |
+|---|---|---|
+| Listar | `GET /api/v1/users` | 200, paginado |
+| Obtener | `GET /api/v1/users/{id}` | 200 o 404 (`ResponseEntity.of`) |
+| Crear | `POST /api/v1/users` | 201; 400 si no valida |
+| Reemplazar | `PUT /api/v1/users/{id}` | 200 o 404; 400 si no valida |
+| Borrar | `DELETE /api/v1/users/{id}` | 204 siempre |
+
+- Paginación: recibir `Pageable`, devolver `Page<XxxResponse>` usando `page.map(...)`.
+- JSON de página estable, en la clase `Application`:
+
+```java
+@EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
+```
+
+## 7. Configuración
+
+- `application.yaml`.
+- Datasource con variables de entorno y valores locales por defecto: `${DB_URL:...}`, `${DB_USERNAME:...}`, `${DB_PASSWORD:...}`. Los valores por defecto son solo para desarrollo.
+- Una base de datos y un usuario por servicio (`user_db` / `user_service`).
+- Actuator expone solo `health`.
+
+## 8. Pruebas
+
+| Fichero | Qué levanta | Qué simula | Qué cubre |
+|---|---|---|---|
+| `XxxServiceTest` | Nada de Spring (`MockitoExtension`) | Repositorio | Lógica del servicio |
+| `XxxApiTest` | `@WebMvcTest(XxxController.class)` | Servicio (`@MockitoBean`) | Rutas, estados HTTP, validación, JSON |
+| `XxxApiIntegrationTest` | `@SpringBootTest`, `@AutoConfigureMockMvc`, Testcontainers | Nada | Flujo CRUD principal contra Postgres |
+
+- Un test de integración para el flujo principal; los casos de error van en los tests rápidos.
+- Postgres de test en `TestcontainersConfiguration` con `@ServiceConnection`. Requiere Docker.
+- `TestXxxServiceApplication` arranca la aplicación en local con ese contenedor.
+- No conservar el `contextLoads` generado si el test de integración ya levanta el contexto.
+
+## 9. Formato
+
+- Indentación de 4 espacios y llave de apertura en la misma línea.
+- Imports sin comodines, salvo que el IDE indique otra cosa.
+- Cadenas de llamadas y parámetros de records en varias líneas cuando mejora la lectura.
+- Línea en blanco después de la llave de apertura de la clase.
+- JSON en tests con text blocks (`"""`).
+- Código y nombres en inglés.
+
+### Anotaciones de entidad
+
+Las de Lombok y JPA se agrupan; las de campo van encima del campo.
+
+```java
+@Entity @Builder
+@Getter @Setter
+@AllArgsConstructor
+@NoArgsConstructor
+@Table(name="users")
+public class User {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    private String username;
+
+    @CreationTimestamp
+    private Instant createdAt;
+}
+```
+
+### Records
+
+Un componente por línea, con las validaciones en la misma línea que el componente.
+
+```java
+public record UserRequest(
+        @NotBlank String username,
+        @NotBlank String password,
+        @NotBlank @Email String email,
+        String pictureUrl
+) {
+```
+
+### Builder
+
+Una llamada por línea.
+
+```java
+return UserResponse.builder()
+        .id(user.getId())
+        .username(user.getUsername())
+        .email(user.getEmail())
+        .build();
+```
+
+### Controlador
+
+Si la expresión es corta, va en una línea. Si es larga, se parte tras el paréntesis de apertura.
+
+```java
+@GetMapping("/{id}")
+public ResponseEntity<UserResponse> getUser(@PathVariable UUID id) {
+    return ResponseEntity.of(service.getUser(id).map(UserResponse::toResponse));
+}
+
+@PutMapping("/{id}")
+public ResponseEntity<UserResponse> updateUser(@PathVariable UUID id, @Valid @RequestBody UserRequest request) {
+    return ResponseEntity.of(
+            service.updateUser(id, UserRequest.toUser(request)).map(UserResponse::toResponse)
+    );
+}
+```
+
+### Servicio
+
+```java
+public Optional<User> updateUser(UUID id, User changes) {
+    return repository.findById(id).map(user -> {
+        user.setUsername(changes.getUsername());
+        user.setEmail(changes.getEmail());
+        return repository.save(user);
+    });
+}
+```
+
+### Tests
+
+- Nombre del método en camelCase que describe el comportamiento: `createsUser`, `rejectsInvalidUser`, `doesNotSaveWhenUpdatingMissingUser`.
+- Imports estáticos para aserciones, Mockito y MockMvc.
+- Bloques separados por una línea en blanco: preparar, ejecutar, comprobar.
+
+```java
+@Test
+void getsUserById() {
+    var user = new User();
+    when(repository.findById(id)).thenReturn(Optional.of(user));
+
+    assertSame(user, service.getUser(id).orElseThrow());
+}
+```
+
+```java
+mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"username":"","password":"x","email":"no-es-email"}
+                        """))
+        .andExpect(status().isBadRequest());
+```
+
+## 10. Pendiente en `user-service` (no copiar)
+
+- La contraseña se guarda en texto plano: cifrarla antes de usar datos reales.
+- No hay autenticación ni autorización.
+- No se controlan `username` ni `email` duplicados.
+- `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
