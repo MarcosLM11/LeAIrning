@@ -47,3 +47,7 @@ management:
     web:
       exposure:
         include: health
+
+leairning:
+  session:
+    encryption-key: ${SESSION_ENCRYPTION_KEY}

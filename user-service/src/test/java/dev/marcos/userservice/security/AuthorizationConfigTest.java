@@ -1,4 +1,4 @@
-package dev.marcos.userservice;
+package dev.marcos.userservice.security;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.GrantedAuthority;

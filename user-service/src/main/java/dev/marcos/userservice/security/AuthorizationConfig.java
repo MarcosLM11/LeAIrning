@@ -1,4 +1,4 @@
-package dev.marcos.userservice;
+package dev.marcos.userservice.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

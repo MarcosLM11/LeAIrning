@@ -14,6 +14,7 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | Keycloak (`compose.yaml`) | 9000 |
 | PostgreSQL (`compose.yaml`) | 5432 |
 | Redis (`compose.yaml`, gateway sessions) | 6379 |
+| Mailpit (`compose.yaml`, local mail) | 8025 |
 
 ## Security
 
@@ -30,6 +31,14 @@ Start PostgreSQL, Redis and Keycloak from the repository root. `postgres/init.sq
 
 ```bash
 docker compose up -d
+```
+
+Keycloak requires a verified email before the first login; read the mail in Mailpit (http://localhost:8025).
+
+`api-gateway` encrypts its sessions and does not start without a key:
+
+```bash
+export SESSION_ENCRYPTION_KEY="$(openssl rand -base64 32)"   # keep it to keep sessions across restarts
 ```
 
 Run inside a module directory:

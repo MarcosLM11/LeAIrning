@@ -20,7 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "leairning.session.encryption-key=test-key-test-key-test-key-test-key")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class GatewaySecurityTest {

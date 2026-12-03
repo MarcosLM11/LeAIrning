@@ -1,5 +1,8 @@
 package dev.marcos.userservice;
 
+import dev.marcos.userservice.security.AuthorizationConfig;
+import dev.marcos.userservice.security.ProfileAccess;
+import dev.marcos.userservice.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
