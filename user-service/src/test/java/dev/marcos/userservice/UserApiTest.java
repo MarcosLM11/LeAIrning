@@ -38,7 +38,7 @@ class UserApiTest {
 
     private static final String URL = "/api/v1/users";
     private static final String BODY = """
-            {"username":"ana","email":"ana@example.com"}
+            {"pictureUrl":"pic","username":"intruder","email":"intruder@example.com"}
             """;
 
     @Autowired
@@ -64,15 +64,13 @@ class UserApiTest {
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("ana"))
+                .andExpect(jsonPath("$.email").value("ana@example.com"))
                 .andExpect(jsonPath("$.subject").doesNotExist());
     }
 
     @Test
-    void rejectsInvalidUser() throws Exception {
-        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"username":"","email":"no-es-email"}
-                                """))
+    void rejectsTokenWithoutEmail() throws Exception {
+        mvc.perform(post(URL).with(jwt()).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isBadRequest());
 
         verify(service, never()).createUser(any(User.class));
@@ -143,7 +141,7 @@ class UserApiTest {
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
-        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("not json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
     }

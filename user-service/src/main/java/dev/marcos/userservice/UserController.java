@@ -1,6 +1,5 @@
 package dev.marcos.userservice;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,6 +18,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 
 @RestController
@@ -50,18 +50,23 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<UserResponse> createUser(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UserRequest request) {
-        var profile = UserRequest.toUser(request);
-        profile.setSubject(jwt.getSubject());
+    public ResponseEntity<UserResponse> createUser(@AuthenticationPrincipal Jwt jwt, @RequestBody UserRequest request) {
+        var profile = UserRequest.toUser(request, jwt);
+        if (profile.getUsername() == null || profile.getEmail() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The token has no username or email");
+        }
         var user = service.createUser(profile);
         return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.toResponse(user));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize(OWNER_OR_ADMIN)
-    public ResponseEntity<UserResponse> updateUser(@PathVariable UUID id, @Valid @RequestBody UserRequest request) {
+    public ResponseEntity<UserResponse> updateUser(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id,
+            @RequestBody UserRequest request) {
         return ResponseEntity.of(
-                service.updateUser(id, UserRequest.toUser(request)).map(UserResponse::toResponse)
+                service.updateUser(id, UserRequest.toUser(request, jwt)).map(UserResponse::toResponse)
         );
     }
 

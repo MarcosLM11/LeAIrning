@@ -39,7 +39,7 @@ class UserApiIntegrationTest {
         var response = mvc.perform(post(URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"ana","email":"ana@example.com"}
+                                {"pictureUrl":"first"}
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -54,9 +54,12 @@ class UserApiIntegrationTest {
                 .andExpect(jsonPath("$.username").value("ana"));
 
         mvc.perform(put(URL + "/{id}", id)
+                        .with(jwt().jwt(token -> token
+                                .claim("preferred_username", "eva")
+                                .claim("email", "eva@example.com")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"eva","email":"eva@example.com"}
+                                {"pictureUrl":"second"}
                                 """))
                 .andExpect(status().isOk());
 

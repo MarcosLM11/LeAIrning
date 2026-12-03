@@ -1,8 +1,7 @@
 package dev.marcos.userservice;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
 import lombok.Builder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -28,18 +27,15 @@ public class UserDTOs {
     }
 
     public record UserRequest(
-            @NotBlank String username,
-            @NotBlank @Email String email,
             String pictureUrl
     ) {
-        public static User toUser(UserRequest request) {
+        // Identity comes from the token, never from the request body.
+        public static User toUser(UserRequest request, Jwt jwt) {
             return User.builder()
-                    .id(null)
-                    .username(request.username())
-                    .email(request.email())
+                    .subject(jwt.getSubject())
+                    .username(jwt.getClaimAsString("preferred_username"))
+                    .email(jwt.getClaimAsString("email"))
                     .pictureUrl(request.pictureUrl())
-                    .createdAt(null)
-                    .updatedAt(null)
                     .build();
         }
     }

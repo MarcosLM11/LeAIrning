@@ -31,8 +31,11 @@ public class UserService {
 
     public Optional<User> updateUser(UUID id, User changes) {
         return repository.findById(id).map(user -> {
-            user.setUsername(changes.getUsername());
-            user.setEmail(changes.getEmail());
+            // Only the owner's token can refresh the identity; an admin's token describes someone else.
+            if (changes.getSubject() != null && changes.getSubject().equals(user.getSubject())) {
+                user.setUsername(changes.getUsername());
+                user.setEmail(changes.getEmail());
+            }
             user.setPictureUrl(changes.getPictureUrl());
             return repository.save(user);
         });

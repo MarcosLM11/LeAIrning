@@ -57,7 +57,7 @@ class UserServiceTest {
     @Test
     void updatesEditableFieldsAndKeepsId() {
         var existing = User.builder().id(id).subject("sub").username("old").email("old@example.com").build();
-        var changes = User.builder().username("ana").email("ana@example.com").pictureUrl("pic").build();
+        var changes = User.builder().subject("sub").username("ana").email("ana@example.com").pictureUrl("pic").build();
         when(repository.findById(id)).thenReturn(Optional.of(existing));
         when(repository.save(existing)).thenReturn(existing);
 
@@ -67,6 +67,20 @@ class UserServiceTest {
         assertEquals("sub", updated.getSubject());
         assertEquals("ana", updated.getUsername());
         assertEquals("ana@example.com", updated.getEmail());
+        assertEquals("pic", updated.getPictureUrl());
+    }
+
+    @Test
+    void keepsIdentityWhenSomeoneElseUpdates() {
+        var existing = User.builder().id(id).subject("sub").username("old").email("old@example.com").build();
+        var changes = User.builder().subject("admin").username("root").email("root@example.com").pictureUrl("pic").build();
+        when(repository.findById(id)).thenReturn(Optional.of(existing));
+        when(repository.save(existing)).thenReturn(existing);
+
+        var updated = service.updateUser(id, changes).orElseThrow();
+
+        assertEquals("old", updated.getUsername());
+        assertEquals("old@example.com", updated.getEmail());
         assertEquals("pic", updated.getPictureUrl());
     }
 

@@ -1,9 +1,12 @@
 -- Runs only when the data volume is created. Local development only: the passwords are public.
 CREATE USER keycloak PASSWORD 'keycloak';
 CREATE DATABASE keycloak OWNER keycloak;
+REVOKE CONNECT ON DATABASE keycloak FROM PUBLIC;
 
 CREATE USER user_service PASSWORD 'user_service';
 CREATE DATABASE user_db OWNER user_service;
+REVOKE CONNECT ON DATABASE user_db FROM PUBLIC;
 
 CREATE USER chat_service PASSWORD 'chat_service';
 CREATE DATABASE chat_db OWNER chat_service;
+REVOKE CONNECT ON DATABASE chat_db FROM PUBLIC;

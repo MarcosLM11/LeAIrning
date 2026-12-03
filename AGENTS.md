@@ -13,6 +13,7 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | `chat-service` | 8082 |
 | Keycloak (`compose.yaml`) | 9000 |
 | PostgreSQL (`compose.yaml`) | 5432 |
+| Redis (`compose.yaml`, gateway sessions) | 6379 |
 
 ## Security
 
@@ -25,7 +26,7 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 
 ## Commands
 
-Start PostgreSQL and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
+Start PostgreSQL, Redis and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
 
 ```bash
 docker compose up -d
@@ -34,7 +35,7 @@ docker compose up -d
 Run inside a module directory:
 
 ```bash
-mvn test              # user-service and chat-service integration tests need Docker
+mvn test              # integration tests need Docker
 mvn spring-boot:run   # needs compose running; chat-service also needs Ollama (see each application.yaml)
 ```
 

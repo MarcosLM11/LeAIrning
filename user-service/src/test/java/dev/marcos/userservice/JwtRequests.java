@@ -13,6 +13,8 @@ class JwtRequests {
     @Bean
     MockMvcBuilderCustomizer authenticatedByDefault() {
         return builder ->
-                builder.defaultRequest(get("/").with(jwt()));
+                builder.defaultRequest(get("/").with(jwt().jwt(token -> token
+                .claim("preferred_username", "ana")
+                .claim("email", "ana@example.com"))));
     }
 }
