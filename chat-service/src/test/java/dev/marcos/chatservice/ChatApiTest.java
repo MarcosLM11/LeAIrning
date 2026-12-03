@@ -3,17 +3,21 @@ package dev.marcos.chatservice;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ChatController.class)
+@Import({SecurityConfig.class, JwtRequests.class})
 class ChatApiTest {
 
     private static final String URL = "/api/v1/chat";
@@ -22,12 +26,15 @@ class ChatApiTest {
     private MockMvc mvc;
 
     @MockitoBean
+    private JwtDecoder decoder;
+
+    @MockitoBean
     private ChatService service;
 
     @Test
     void answersMessage() throws Exception {
         var id = UUID.randomUUID();
-        when(service.chat(id, "hello")).thenReturn("hi");
+        when(service.chat("user", id, "hello")).thenReturn("hi");
 
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -56,6 +63,17 @@ class ChatApiTest {
                                 {"conversationId":"%s","message":" "}
                                 """.formatted(UUID.randomUUID())))
                 .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectsTokenWithoutChatScope() throws Exception {
+        mvc.perform(post(URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"conversationId":"%s","message":"hello"}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isForbidden());
 
         verifyNoInteractions(service);
     }

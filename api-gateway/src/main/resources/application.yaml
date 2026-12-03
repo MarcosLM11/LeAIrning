@@ -5,4 +5,49 @@ spring:
   application:
     name: api-gateway
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:redis}
 
+  security:
+    oauth2:
+      client:
+        registration:
+          leairning:
+            provider: keycloak
+            client-id: leairning-bff
+            client-secret: ${BFF_CLIENT_SECRET:leairning-bff-secret}
+            scope: openid,profile,notebooks:read,notebooks:write,sources:write,chat,studio,learning
+        provider:
+          keycloak:
+            issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9000/realms/leairning}
+
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: user-service
+              uri: ${USER_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/users/**
+              filters:
+                - TokenRelay=
+            - id: chat-service
+              uri: ${CHAT_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/chat/**
+              filters:
+                - TokenRelay=
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+leairning:
+  session:
+    encryption-key: ${SESSION_ENCRYPTION_KEY}

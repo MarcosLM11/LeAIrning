@@ -11,19 +11,52 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | `api-gateway` | 8080 |
 | `user-service` | 8081 |
 | `chat-service` | 8082 |
+| Keycloak (`compose.yaml`) | 9000 |
+| PostgreSQL (`compose.yaml`) | 5432 |
+| Redis (`compose.yaml`, gateway sessions) | 6379 |
+| Mailpit (`compose.yaml`, local mail) | 8025 |
+
+## Security
+
+Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gateway` is the backend for frontend (`oauth2Login`, `TokenRelay`); the other services are stateless JWT resource servers. Each service keeps its rules in its own `SecurityConfig`, validates its audience and checks resource ownership against the `sub` claim.
+
+- `user-service`: security classes live in the `security` package. Profiles are readable and editable only by their owner or the `admin` realm role; listing needs `admin`; `GET /api/v1/users/me` returns the caller's profile. `username` and `email` come from the token. Unverified emails are rejected.
+- `chat-service`: needs the `chat` scope; conversations are private to their `sub`.
+- `api-gateway`: `/api/**` answers 401 without a session; logout (`POST /logout` with the `X-XSRF-TOKEN` header) also ends the Keycloak session; sessions and tokens are stored encrypted in Redis.
+- No user has the `admin` role by default.
 
 ## Documentation
 
 - Architecture: `.docs/LeAIrning-Documento-de-Arquitectura.md`
 - Java conventions: `.docs/java-best-practices.md`. Follow it for new code and new microservices.
 
+## Repository layout
+
+- `compose.yaml`: PostgreSQL, Redis, Mailpit and Keycloak for local development. Its default passwords are public.
+- `keycloak/realm.json`: realm, `leairning-bff` client, roles, scopes and audience mappers.
+- `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`).
+
 ## Commands
+
+Start PostgreSQL, Redis and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
+
+```bash
+docker compose up -d
+```
+
+Keycloak requires a verified email before the first login, and asks for the password after the link is opened. Read the mail in Mailpit (http://localhost:8025). `docker compose down -v` recreates databases and realm, deleting all data.
+
+`api-gateway` encrypts its sessions and does not start without a key:
+
+```bash
+export SESSION_ENCRYPTION_KEY="$(openssl rand -base64 32)"   # keep it to keep sessions across restarts
+```
 
 Run inside a module directory:
 
 ```bash
-mvn test              # user-service and chat-service integration tests need Docker
-mvn spring-boot:run   # user-service needs PostgreSQL; chat-service also needs Ollama (see each application.yaml)
+mvn test              # integration tests need Docker
+mvn spring-boot:run   # needs compose running; chat-service also needs Ollama (see each application.yaml)
 ```
 
 ## Rules

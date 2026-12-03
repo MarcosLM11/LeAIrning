@@ -21,15 +21,21 @@ public class UserService {
         return repository.findById(id);
     }
 
+    public Optional<User> getUserBySubject(String subject) {
+        return repository.findBySubject(subject);
+    }
+
     public User createUser(User user) {
         return repository.save(user);
     }
 
     public Optional<User> updateUser(UUID id, User changes) {
         return repository.findById(id).map(user -> {
-            user.setUsername(changes.getUsername());
-            user.setPassword(changes.getPassword());
-            user.setEmail(changes.getEmail());
+            // Only the owner's token can refresh the identity; an admin's token describes someone else.
+            if (changes.getSubject() != null && changes.getSubject().equals(user.getSubject())) {
+                user.setUsername(changes.getUsername());
+                user.setEmail(changes.getEmail());
+            }
             user.setPictureUrl(changes.getPictureUrl());
             return repository.save(user);
         });
