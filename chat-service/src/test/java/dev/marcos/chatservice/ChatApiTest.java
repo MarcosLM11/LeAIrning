@@ -1,0 +1,62 @@
+package dev.marcos.chatservice;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import java.util.UUID;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(ChatController.class)
+class ChatApiTest {
+
+    private static final String URL = "/api/v1/chat";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private ChatService service;
+
+    @Test
+    void answersMessage() throws Exception {
+        var id = UUID.randomUUID();
+        when(service.chat(id, "hello")).thenReturn("hi");
+
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"conversationId":"%s","message":"hello"}
+                                """.formatted(id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversationId").value(id.toString()))
+                .andExpect(jsonPath("$.answer").value("hi"));
+    }
+
+    @Test
+    void rejectsMissingConversationId() throws Exception {
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"hello"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectsBlankMessage() throws Exception {
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"conversationId":"%s","message":" "}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+}
