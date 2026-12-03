@@ -10,6 +10,7 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 |---|---|
 | `api-gateway` | 8080 |
 | `user-service` | 8081 |
+| `chat-service` | 8082 |
 
 ## Documentation
 
@@ -21,8 +22,8 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 Run inside a module directory:
 
 ```bash
-mvn test              # user-service integration test needs Docker
-mvn spring-boot:run   # user-service needs PostgreSQL (see its application.yaml)
+mvn test              # user-service and chat-service integration tests need Docker
+mvn spring-boot:run   # user-service needs PostgreSQL; chat-service also needs Ollama (see each application.yaml)
 ```
 
 ## Rules

@@ -1,6 +1,6 @@
 # Java best practices
 
-Prácticas, estilo y formato tomados de `user-service`, como referencia para futuros microservicios.
+Prácticas, estilo y formato tomados de `user-service` y `chat-service`, como referencia para futuros microservicios.
 
 Plataforma: Java 27, Spring Boot 4.2, Maven. Cada microservicio es un proyecto Maven independiente.
 
@@ -70,7 +70,28 @@ Controller → Service → Repository
 - Una base de datos y un usuario por servicio (`user_db` / `user_service`).
 - Actuator expone solo `health`.
 
-## 8. Pruebas
+## 8. Spring AI
+
+Tomado de `chat-service` (Spring AI 2.1).
+
+- El `ChatClient` se declara en `ChatConfig` y recibe `List<Advisor>`: para añadir un advisor basta con declararlo como bean.
+- Memoria conversacional con la API Session: `SessionMemoryAdvisor` sobre JDBC (`spring-ai-starter-model-session-jdbc` y `spring-ai-session-advisor`). No usar `ChatMemory` ni `MessageChatMemoryAdvisor`, deprecados para eliminación.
+- Limitar la ventana de historial: `.eventFilter(EventFilter.lastN(20))`.
+- El id de sesión se pasa en cada petición:
+
+```java
+return chatClient.prompt()
+        .advisors(advisor -> advisor.param(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, conversationId.toString()))
+        .user(message)
+        .call()
+        .content();
+```
+
+- Las tablas de sesión las crea `spring.ai.session.repository.jdbc.initialize-schema: always`. Un servicio sin entidades propias no necesita JPA.
+- URL y modelo con variables de entorno y valores locales por defecto: `${OLLAMA_BASE_URL:...}`, `${OLLAMA_CHAT_MODEL:...}`.
+- En los tests se simula el `ChatModel`; no se levanta Ollama. El test del servicio usa `DefaultSessionService` con `InMemorySessionRepository`, y el de integración usa `@MockitoBean ChatModel` con Postgres en Testcontainers.
+
+## 9. Pruebas
 
 | Fichero | Qué levanta | Qué simula | Qué cubre |
 |---|---|---|---|
@@ -83,7 +104,7 @@ Controller → Service → Repository
 - `TestXxxServiceApplication` arranca la aplicación en local con ese contenedor.
 - No conservar el `contextLoads` generado si el test de integración ya levanta el contexto.
 
-## 9. Formato
+## 10. Formato
 
 - Indentación de 4 espacios y llave de apertura en la misma línea.
 - Imports sin comodines, salvo que el IDE indique otra cosa.
@@ -194,9 +215,16 @@ mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
         .andExpect(status().isBadRequest());
 ```
 
-## 10. Pendiente en `user-service` (no copiar)
+## 11. Pendiente en `user-service` (no copiar)
 
 - La contraseña se guarda en texto plano: cifrarla antes de usar datos reales.
 - No hay autenticación ni autorización.
 - No se controlan `username` ni `email` duplicados.
 - `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
+
+## 12. Pendiente en `chat-service` (no copiar)
+
+- No hay autenticación: quien conozca un `conversationId` puede continuar la conversación.
+- `message` no tiene límite de tamaño.
+- Los errores del modelo llegan al cliente como un 500 genérico.
+- `initialize-schema: always` es temporal: pasar a migraciones antes de tener datos que conservar.
