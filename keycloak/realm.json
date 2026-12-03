@@ -78,6 +78,15 @@
             "included.custom.audience": "chat-service",
             "access.token.claim": "true"
           }
+        },
+        {
+          "name": "audience-notebook-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "notebook-service",
+            "access.token.claim": "true"
+          }
         }
       ]
     }
