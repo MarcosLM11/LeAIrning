@@ -1,0 +1,75 @@
+package dev.marcos.userservice;
+
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class UserApiIntegrationTest {
+
+    private static final String URL = "/api/v1/users";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private UserRepository repository;
+
+    @Test
+    void createsReadsUpdatesListsAndDeletesUser() throws Exception {
+        var response = mvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"ana","password":"secreta","email":"ana@example.com"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        var id = UUID.fromString(JsonPath.read(response, "$.id"));
+
+        var created = repository.findById(id).orElseThrow();
+        assertNotNull(created.getCreatedAt());
+        assertNotNull(created.getUpdatedAt());
+
+        mvc.perform(get(URL + "/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("ana"));
+
+        mvc.perform(put(URL + "/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"eva","password":"otra","email":"eva@example.com"}
+                                """))
+                .andExpect(status().isOk());
+
+        var updated = repository.findById(id).orElseThrow();
+        assertEquals("eva", updated.getUsername());
+        assertEquals("eva@example.com", updated.getEmail());
+        assertEquals(created.getCreatedAt(), updated.getCreatedAt());
+        assertTrue(updated.getUpdatedAt().isAfter(created.getUpdatedAt()));
+
+        mvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].username").value("eva"));
+
+        mvc.perform(delete(URL + "/{id}", id)).andExpect(status().isNoContent());
+        mvc.perform(get(URL + "/{id}", id)).andExpect(status().isNotFound());
+    }
+}
