@@ -41,6 +41,12 @@ spring:
                 - Path=/api/v1/chat/**
               filters:
                 - TokenRelay=
+            - id: notebook-service
+              uri: ${NOTEBOOK_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/notebooks/**
+              filters:
+                - TokenRelay=
 
 management:
   endpoints:
