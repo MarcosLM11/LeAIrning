@@ -10,3 +10,7 @@ REVOKE CONNECT ON DATABASE user_db FROM PUBLIC;
 CREATE USER chat_service PASSWORD 'chat_service';
 CREATE DATABASE chat_db OWNER chat_service;
 REVOKE CONNECT ON DATABASE chat_db FROM PUBLIC;
+
+CREATE USER notebook_service PASSWORD 'notebook_service';
+CREATE DATABASE notebook_db OWNER notebook_service;
+REVOKE CONNECT ON DATABASE notebook_db FROM PUBLIC;
