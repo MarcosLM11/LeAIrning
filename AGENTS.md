@@ -23,7 +23,7 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 
 - `user-service`: security classes live in the `security` package. Profiles are readable and editable only by their owner or the `admin` realm role; listing needs `admin`; `GET /api/v1/users/me` returns the caller's profile. `username` and `email` come from the token. Unverified emails are rejected.
 - `chat-service`: needs the `chat` scope; conversations are private to their `sub`.
-- `notebook-service`: reading needs the `notebooks:read` scope and writing `notebooks:write`; notebooks are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting).
+- `notebook-service`: reading needs the `notebooks:read` scope and writing `notebooks:write`; notebooks are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Unverified emails are rejected; security classes live in the `security` package.
 - `api-gateway`: `/api/**` answers 401 without a session; logout (`POST /logout` with the `X-XSRF-TOKEN` header) also ends the Keycloak session; sessions and tokens are stored encrypted in Redis.
 - No user has the `admin` role by default.
 

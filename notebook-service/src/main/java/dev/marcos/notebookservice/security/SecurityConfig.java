@@ -1,4 +1,4 @@
-package dev.marcos.notebookservice;
+package dev.marcos.notebookservice.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
