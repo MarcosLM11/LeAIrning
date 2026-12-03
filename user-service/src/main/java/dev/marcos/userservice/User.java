@@ -1,5 +1,6 @@
 package dev.marcos.userservice;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Id;
@@ -26,8 +27,10 @@ public class User {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Column(unique = true)
+    private String subject;
+
     private String username;
-    private String password;
     private String email;
     private String pictureUrl;
 

@@ -217,14 +217,13 @@ mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
 
 ## 11. Pendiente en `user-service` (no copiar)
 
-- La contraseña se guarda en texto plano: cifrarla antes de usar datos reales.
-- No hay autenticación ni autorización.
+- Cualquier usuario autenticado puede modificar o borrar perfiles ajenos: falta autorización por propietario y rol.
 - No se controlan `username` ni `email` duplicados.
 - `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
 
 ## 12. Pendiente en `chat-service` (no copiar)
 
-- No hay autenticación: quien conozca un `conversationId` puede continuar la conversación.
+- Cualquier usuario autenticado que conozca un `conversationId` puede continuar la conversación.
 - `message` no tiene límite de tamaño.
 - Los errores del modelo llegan al cliente como un 500 genérico.
 - `initialize-schema: always` es temporal: pasar a migraciones antes de tener datos que conservar.

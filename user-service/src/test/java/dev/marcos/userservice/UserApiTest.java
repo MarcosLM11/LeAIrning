@@ -5,7 +5,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
@@ -16,24 +19,31 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(UserController.class)
+@Import({SecurityConfig.class, JwtRequests.class})
 class UserApiTest {
 
     private static final String URL = "/api/v1/users";
     private static final String BODY = """
-            {"username":"ana","password":"secreta","email":"ana@example.com"}
+            {"username":"ana","email":"ana@example.com"}
             """;
 
     @Autowired
     private MockMvc mvc;
+
+    @MockitoBean
+    private JwtDecoder decoder;
 
     @MockitoBean
     private UserService service;
@@ -41,24 +51,25 @@ class UserApiTest {
     private final UUID id = UUID.randomUUID();
 
     private User existingUser() {
-        return User.builder().id(id).username("old").password("old").email("old@example.com").build();
+        return User.builder().id(id).username("old").email("old@example.com").build();
     }
 
     @Test
     void createsUser() throws Exception {
-        when(service.createUser(any(User.class))).thenAnswer(call -> call.getArgument(0));
+        when(service.createUser(argThat(user -> "user".equals(user.getSubject()))))
+                .thenAnswer(call -> call.getArgument(0));
 
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("ana"))
-                .andExpect(jsonPath("$.password").doesNotExist());
+                .andExpect(jsonPath("$.subject").doesNotExist());
     }
 
     @Test
     void rejectsInvalidUser() throws Exception {
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"","password":"x","email":"no-es-email"}
+                                {"username":"","email":"no-es-email"}
                                 """))
                 .andExpect(status().isBadRequest());
 
@@ -112,5 +123,24 @@ class UserApiTest {
         mvc.perform(delete(URL + "/{id}", id)).andExpect(status().isNoContent());
 
         verify(service).deleteUser(id);
+    }
+
+    @Test
+    void rejectsRequestWithoutToken() throws Exception {
+        mvc.perform(get(URL).with(anonymous())).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void answersErrorsWithProblemDetail() throws Exception {
+        when(service.createUser(any(User.class))).thenThrow(new DataIntegrityViolationException("duplicate"));
+
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
     }
 }

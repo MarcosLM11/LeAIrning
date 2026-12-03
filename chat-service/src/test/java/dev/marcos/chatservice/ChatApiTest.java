@@ -3,7 +3,9 @@ package dev.marcos.chatservice;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
@@ -14,12 +16,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ChatController.class)
+@Import({SecurityConfig.class, JwtRequests.class})
 class ChatApiTest {
 
     private static final String URL = "/api/v1/chat";
 
     @Autowired
     private MockMvc mvc;
+
+    @MockitoBean
+    private JwtDecoder decoder;
 
     @MockitoBean
     private ChatService service;

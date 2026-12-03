@@ -29,7 +29,6 @@ public class UserDTOs {
 
     public record UserRequest(
             @NotBlank String username,
-            @NotBlank String password,
             @NotBlank @Email String email,
             String pictureUrl
     ) {
@@ -37,7 +36,6 @@ public class UserDTOs {
             return User.builder()
                     .id(null)
                     .username(request.username())
-                    .password(request.password())
                     .email(request.email())
                     .pictureUrl(request.pictureUrl())
                     .createdAt(null)

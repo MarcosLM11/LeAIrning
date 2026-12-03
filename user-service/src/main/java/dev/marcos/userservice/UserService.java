@@ -28,7 +28,6 @@ public class UserService {
     public Optional<User> updateUser(UUID id, User changes) {
         return repository.findById(id).map(user -> {
             user.setUsername(changes.getUsername());
-            user.setPassword(changes.getPassword());
             user.setEmail(changes.getEmail());
             user.setPictureUrl(changes.getPictureUrl());
             return repository.save(user);

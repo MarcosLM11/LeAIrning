@@ -676,6 +676,8 @@ spring:
 
 ### 7.4 `auth-server`
 
+> **Sustituido por Keycloak (ADR-007).** No hay microservicio `auth-server` propio: ver `compose.yaml` y `keycloak/`. El resto de esta sección describe el diseño descartado.
+
 **Propósito:** proveedor de identidad propio basado en **Spring Authorization Server**, de modo que el proyecto sea 100 % ecosistema Spring y funcione offline.
 
 **Responsabilidades:**
@@ -2942,7 +2944,7 @@ leairning/
 | ADR-004 | **PostgreSQL + pgvector** como almacén vectorial | Aceptada | Qdrant, Milvus, Weaviate, Elasticsearch/OpenSearch |
 | ADR-005 | **Outbox con Spring Modulith** Event Publication Registry | Aceptada | Debezium CDC, publicación directa |
 | ADR-006 | **gRPC** para la Retrieval API interna | Aceptada | REST/JSON, RSocket |
-| ADR-007 | **Spring Authorization Server** propio | Aceptada | Keycloak, Authentik, Auth0 |
+| ADR-007 | **Keycloak** como proveedor de identidad | Aceptada | Spring Authorization Server propio (descartado por su complejidad), Authentik, Auth0 |
 | ADR-008 | **Apache Kafka (KRaft)** como bus de eventos | Aceptada | RabbitMQ, NATS, Redis Streams |
 | ADR-009 | **CloudEvents + JSON Schema + Apicurio** | Aceptada | Avro + Confluent Schema Registry, Protobuf |
 | ADR-010 | Gateway en variante **WebFlux** | Aceptada | Gateway Server Web MVC |

@@ -56,16 +56,16 @@ class UserServiceTest {
 
     @Test
     void updatesEditableFieldsAndKeepsId() {
-        var existing = User.builder().id(id).username("old").password("old").email("old@example.com").build();
-        var changes = User.builder().username("ana").password("new").email("ana@example.com").pictureUrl("pic").build();
+        var existing = User.builder().id(id).subject("sub").username("old").email("old@example.com").build();
+        var changes = User.builder().username("ana").email("ana@example.com").pictureUrl("pic").build();
         when(repository.findById(id)).thenReturn(Optional.of(existing));
         when(repository.save(existing)).thenReturn(existing);
 
         var updated = service.updateUser(id, changes).orElseThrow();
 
         assertEquals(id, updated.getId());
+        assertEquals("sub", updated.getSubject());
         assertEquals("ana", updated.getUsername());
-        assertEquals("new", updated.getPassword());
         assertEquals("ana@example.com", updated.getEmail());
         assertEquals("pic", updated.getPictureUrl());
     }

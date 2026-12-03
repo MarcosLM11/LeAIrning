@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, JwtRequests.class})
 class UserApiIntegrationTest {
 
     private static final String URL = "/api/v1/users";
@@ -37,7 +37,7 @@ class UserApiIntegrationTest {
         var response = mvc.perform(post(URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"ana","password":"secreta","email":"ana@example.com"}
+                                {"username":"ana","email":"ana@example.com"}
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -54,13 +54,14 @@ class UserApiIntegrationTest {
         mvc.perform(put(URL + "/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"eva","password":"otra","email":"eva@example.com"}
+                                {"username":"eva","email":"eva@example.com"}
                                 """))
                 .andExpect(status().isOk());
 
         var updated = repository.findById(id).orElseThrow();
         assertEquals("eva", updated.getUsername());
         assertEquals("eva@example.com", updated.getEmail());
+        assertEquals("user", updated.getSubject());
         assertEquals(created.getCreatedAt(), updated.getCreatedAt());
         assertTrue(updated.getUpdatedAt().isAfter(created.getUpdatedAt()));
 

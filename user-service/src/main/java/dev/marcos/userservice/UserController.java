@@ -4,6 +4,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.ResponseEntity;
 import dev.marcos.userservice.UserDTOs.UserRequest;
 import dev.marcos.userservice.UserDTOs.UserResponse;
@@ -38,8 +40,10 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserRequest request) {
-        var user = service.createUser(UserRequest.toUser(request));
+    public ResponseEntity<UserResponse> createUser(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UserRequest request) {
+        var profile = UserRequest.toUser(request);
+        profile.setSubject(jwt.getSubject());
+        var user = service.createUser(profile);
         return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.toResponse(user));
     }
 
