@@ -21,6 +21,10 @@ public class UserService {
         return repository.findById(id);
     }
 
+    public Optional<User> getUserBySubject(String subject) {
+        return repository.findBySubject(subject);
+    }
+
     public User createUser(User user) {
         return repository.save(user);
     }

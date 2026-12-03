@@ -7,11 +7,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -65,12 +67,12 @@ class UserApiIntegrationTest {
         assertEquals(created.getCreatedAt(), updated.getCreatedAt());
         assertTrue(updated.getUpdatedAt().isAfter(created.getUpdatedAt()));
 
-        mvc.perform(get(URL))
+        mvc.perform(get(URL).with(jwt().authorities(new SimpleGrantedAuthority("ROLE_admin"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].username").value("eva"));
 
         mvc.perform(delete(URL + "/{id}", id)).andExpect(status().isNoContent());
-        mvc.perform(get(URL + "/{id}", id)).andExpect(status().isNotFound());
+        mvc.perform(get(URL + "/{id}", id).with(jwt().authorities(new SimpleGrantedAuthority("ROLE_admin")))).andExpect(status().isNotFound());
     }
 }

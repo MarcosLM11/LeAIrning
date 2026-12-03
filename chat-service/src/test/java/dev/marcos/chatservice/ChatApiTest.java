@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,7 +34,7 @@ class ChatApiTest {
     @Test
     void answersMessage() throws Exception {
         var id = UUID.randomUUID();
-        when(service.chat(id, "hello")).thenReturn("hi");
+        when(service.chat("user", id, "hello")).thenReturn("hi");
 
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -62,6 +63,17 @@ class ChatApiTest {
                                 {"conversationId":"%s","message":" "}
                                 """.formatted(UUID.randomUUID())))
                 .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectsTokenWithoutChatScope() throws Exception {
+        mvc.perform(post(URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"conversationId":"%s","message":"hello"}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isForbidden());
 
         verifyNoInteractions(service);
     }

@@ -46,14 +46,18 @@ class ChatServiceTest {
         when(model.call(prompt.capture()))
                 .thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage("hi")))));
 
-        service.chat(id, "hello");
-        service.chat(id, "how are {you}?");
+        service.chat("ana", id, "hello");
+        service.chat("ana", id, "how are {you}?");
 
         assertEquals(List.of("hello", "hi", "how are {you}?"), sentTexts());
 
-        service.chat(UUID.randomUUID(), "other");
+        service.chat("ana", UUID.randomUUID(), "other");
 
         assertEquals(List.of("other"), sentTexts());
+
+        service.chat("eva", id, "mine?");
+
+        assertEquals(List.of("mine?"), sentTexts());
     }
 
     private List<String> sentTexts() {

@@ -12,10 +12,11 @@ public class ChatService {
 
     private final ChatClient chatClient;
 
-    public String chat(UUID conversationId, String message) {
+    public String chat(String subject, UUID conversationId, String message) {
+        var sessionId = subject + ":" + conversationId;
         return chatClient.prompt()
                 .advisors(advisor ->
-                        advisor.param(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, conversationId.toString())
+                        advisor.param(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, sessionId)
                 )
                 .user(message)
                 .call()

@@ -50,7 +50,7 @@ class ChatApiIntegrationTest {
         send(id, "again");
 
         assertEquals(List.of("hello", "hi", "again"), texts(prompt.getValue().getInstructions()));
-        assertEquals(List.of("hello", "hi", "again", "hi"), texts(sessions.getMessages(id.toString())));
+        assertEquals(List.of("hello", "hi", "again", "hi"), texts(sessions.getMessages("user:" + id)));
     }
 
     private void send(UUID id, String message) throws Exception {
