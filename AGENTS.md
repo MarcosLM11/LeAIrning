@@ -11,6 +11,7 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | `api-gateway` | 8080 |
 | `user-service` | 8081 |
 | `chat-service` | 8082 |
+| `notebook-service` | 8083 |
 | Keycloak (`compose.yaml`) | 9000 |
 | PostgreSQL (`compose.yaml`) | 5432 |
 | Redis (`compose.yaml`, gateway sessions) | 6379 |
@@ -22,6 +23,7 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 
 - `user-service`: security classes live in the `security` package. Profiles are readable and editable only by their owner or the `admin` realm role; listing needs `admin`; `GET /api/v1/users/me` returns the caller's profile. `username` and `email` come from the token. Unverified emails are rejected.
 - `chat-service`: needs the `chat` scope; conversations are private to their `sub`.
+- `notebook-service`: reading needs the `notebooks:read` scope and writing `notebooks:write`; notebooks are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Unverified emails are rejected; security classes live in the `security` package.
 - `api-gateway`: `/api/**` answers 401 without a session; logout (`POST /logout` with the `X-XSRF-TOKEN` header) also ends the Keycloak session; sessions and tokens are stored encrypted in Redis.
 - No user has the `admin` role by default.
 
@@ -34,7 +36,7 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 
 - `compose.yaml`: PostgreSQL, Redis, Mailpit and Keycloak for local development. Its default passwords are public.
 - `keycloak/realm.json`: realm, `leairning-bff` client, roles, scopes and audience mappers.
-- `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`).
+- `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`, `notebook_db`).
 
 ## Commands
 

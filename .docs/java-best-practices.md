@@ -1,6 +1,6 @@
 # Java best practices
 
-Prácticas, estilo y formato tomados de `user-service`, `chat-service` y `api-gateway`, como referencia para futuros microservicios.
+Prácticas, estilo y formato tomados de `user-service`, `chat-service`, `notebook-service` y `api-gateway`, como referencia para futuros microservicios.
 
 Plataforma: Java 27, Spring Boot 4.2, Maven. Cada microservicio es un proyecto Maven independiente.
 
@@ -36,6 +36,7 @@ Controller → Service → Repository
 - La identidad (`sub`, `username`, `email`) se toma del token, nunca del cuerpo: `UserRequest.toUser(request, jwt)`.
 - La respuesta no expone datos sensibles como `password`.
 - `@Builder` en records con muchos campos.
+- Actualización parcial (`PATCH`) con un record propio, `XxxUpdateRequest`, y `toChanges(request)`: los campos `null` no cambian. En el servicio, un `setIfPresent(valor, entidad::setX)` por campo (ver `NotebookService`).
 
 ## 5. Entidades y persistencia
 
@@ -44,6 +45,8 @@ Controller → Service → Repository
 - Fechas `Instant` con `@CreationTimestamp` y `@UpdateTimestamp`.
 - Nombre de tabla explícito y en plural: `@Table(name = "users")`.
 - Repositorio que extiende `JpaRepository<Xxx, UUID>`.
+- Colecciones simples (etiquetas) con `@ElementCollection(fetch = FetchType.EAGER)` y `@BatchSize`, para no hacer una consulta por fila al listar.
+- Índice en la columna del propietario: `@Table(indexes = @Index(columnList = "owner_id"))`.
 
 ## 6. API REST
 
@@ -59,8 +62,10 @@ Controller → Service → Repository
 | Crear | `POST /api/v1/users` | 201; 400 si no valida; 409 si ya existe |
 | Reemplazar | `PUT /api/v1/users/{id}` | 200 o 404; 400 si no valida |
 | Borrar | `DELETE /api/v1/users/{id}` | 204 siempre |
+| Modificar en parte | `PATCH /api/v1/notebooks/{id}` | 200 o 404; 400 si no valida |
 
 - Paginación: recibir `Pageable`, devolver `Page<XxxResponse>` usando `page.map(...)`.
+- Orden por defecto con `@PageableDefault`. Ordenar por un campo inexistente (`PropertyReferenceException`) responde 400 desde el advice.
 - JSON de página estable, en la clase `Application`:
 
 ```java
@@ -81,7 +86,7 @@ Controller → Service → Repository
 - Keycloak es el proveedor de identidad; ningún servicio guarda contraseñas ni emite tokens.
 - Cada responsabilidad en su propio bean o clase de configuración (`SecurityConfig`, `AuthorizationConfig`, `EmailVerificationConfig`).
 
-**Resource server** (`user-service`, `chat-service`):
+**Resource server** (`user-service`, `chat-service`, `notebook-service`):
 
 - `oauth2ResourceServer().jwt()`, stateless y sin CSRF; solo `health` y `/error` son públicos.
 - `issuer-uri` y `audiences` (el nombre del servicio) en `application.yaml`; el *audience mapper* en `keycloak/realm.json`.
@@ -89,6 +94,8 @@ Controller → Service → Repository
 - La propiedad de un recurso se comprueba contra el claim `sub`: `@PreAuthorize("hasRole('admin') or @profileAccess.isOwner(#id, authentication.name)")`. Dar nombre explícito al componente (`@Component("profileAccess")`).
 - Validaciones extra del token como beans `OAuth2TokenValidator<Jwt>` (`email_verified`).
 - El 403 de `@PreAuthorize` se traduce a `ProblemDetail` en el advice.
+- Recursos privados sin acceso de `admin`: filtrar por propietario en la consulta (`findByIdAndOwnerId`). Un recurso ajeno responde 404 (204 al borrar, sin borrarlo), para no revelar que existe.
+- Scopes por método HTTP en `SecurityConfig`: `GET` exige `SCOPE_xxx:read` y el resto `SCOPE_xxx:write`.
 
 **Gateway (BFF):**
 
@@ -125,9 +132,9 @@ return chatClient.prompt()
 | `XxxApiTest` | `@WebMvcTest(XxxController.class)` | Servicio (`@MockitoBean`) | Rutas, estados HTTP, validación, JSON |
 | `XxxApiIntegrationTest` | `@SpringBootTest`, `@AutoConfigureMockMvc`, Testcontainers | Nada | Flujo CRUD principal contra Postgres |
 
-- Un test de integración para el flujo principal; los casos de error van en los tests rápidos.
+- Un test de integración para el flujo principal; los casos de error van en los tests rápidos. El aislamiento entre usuarios que depende de una consulta se prueba también en el de integración.
 - Postgres o Redis de test en `TestcontainersConfiguration` con `@ServiceConnection`. Requiere Docker.
-- En `XxxApiTest`: `@Import` de las clases de seguridad, `@MockitoBean JwtDecoder` y `JwtRequests`, que envía un token en cada petición. Otros roles con `.with(jwt().authorities(...))`.
+- En `XxxApiTest`: `@Import` de las clases de seguridad, `@MockitoBean JwtDecoder` y `JwtRequests`, que envía un token en cada petición. Otros roles con `.with(jwt().authorities(...))`. Si el servicio exige scopes, `JwtRequests` los incluye en el claim `scope`.
 - En el gateway se simula `ClientRegistrationRepository`; no se levanta Keycloak.
 - `TestXxxServiceApplication` arranca la aplicación en local con ese contenedor.
 - No conservar el `contextLoads` generado si el test de integración ya levanta el contexto.
@@ -254,3 +261,22 @@ mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
 - `message` no tiene límite de tamaño.
 - Los errores del modelo llegan al cliente como un 500 genérico.
 - `initialize-schema: always` es temporal: pasar a migraciones antes de tener datos que conservar.
+
+## 14. Pendiente en `notebook-service`
+
+Funcionalidades (ver el documento de arquitectura, §3.2 y §7.7):
+
+| Funcionalidad | Prioridad | Depende de |
+|---|---|---|
+| Notas en Markdown (F-NB-03) | Must | Nada; los enlaces a citas esperan a `knowledge-service` |
+| Guardar una respuesta del chat como nota (F-NB-04) | Must | Notas y chat con citas |
+| Filtrar el listado por etiqueta | Sin prioridad propia | Nada |
+| Compartir con `OWNER`, `EDITOR` y `VIEWER` (F-NB-02) | Should | Nada |
+| Archivado y papelera de 30 días (F-NB-05) | Should | La saga de borrado espera a Kafka |
+| Plantillas de cuaderno (F-NB-06) | Could | Nada |
+| Eventos de dominio y endpoint interno de permisos | Sin prioridad propia | Kafka y servicios que los consuman |
+
+Deuda técnica (no copiar):
+
+- `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
+- `DELETE` borra definitivamente hasta que exista la papelera.
