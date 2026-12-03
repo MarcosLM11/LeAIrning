@@ -1,0 +1,116 @@
+package dev.marcos.userservice;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(UserController.class)
+class UserApiTest {
+
+    private static final String URL = "/api/v1/users";
+    private static final String BODY = """
+            {"username":"ana","password":"secreta","email":"ana@example.com"}
+            """;
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private UserService service;
+
+    private final UUID id = UUID.randomUUID();
+
+    private User existingUser() {
+        return User.builder().id(id).username("old").password("old").email("old@example.com").build();
+    }
+
+    @Test
+    void createsUser() throws Exception {
+        when(service.createUser(any(User.class))).thenAnswer(call -> call.getArgument(0));
+
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("ana"))
+                .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+    @Test
+    void rejectsInvalidUser() throws Exception {
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"","password":"x","email":"no-es-email"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(service, never()).createUser(any(User.class));
+    }
+
+    @Test
+    void listsUsers() throws Exception {
+        when(service.getUsers(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(existingUser())));
+
+        mvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].username").value("old"))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+    }
+
+    @Test
+    void getsUserById() throws Exception {
+        when(service.getUser(id)).thenReturn(Optional.of(existingUser()));
+
+        mvc.perform(get(URL + "/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()));
+    }
+
+    @Test
+    void returnsNotFoundForMissingUser() throws Exception {
+        when(service.getUser(id)).thenReturn(Optional.empty());
+        when(service.updateUser(eq(id), any(User.class))).thenReturn(Optional.empty());
+
+        mvc.perform(get(URL + "/{id}", id)).andExpect(status().isNotFound());
+        mvc.perform(put(URL + "/{id}", id).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updatesUser() throws Exception {
+        var updated = User.builder().id(id).username("ana").email("ana@example.com").build();
+        when(service.updateUser(eq(id), argThat(changes -> "ana".equals(changes.getUsername()))))
+                .thenReturn(Optional.of(updated));
+
+        mvc.perform(put(URL + "/{id}", id).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.username").value("ana"))
+                .andExpect(jsonPath("$.email").value("ana@example.com"));
+    }
+
+    @Test
+    void deletesUser() throws Exception {
+        mvc.perform(delete(URL + "/{id}", id)).andExpect(status().isNoContent());
+
+        verify(service).deleteUser(id);
+    }
+}
