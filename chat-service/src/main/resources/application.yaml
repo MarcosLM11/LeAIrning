@@ -17,7 +17,14 @@ spring:
     username: ${DB_USERNAME:chat_service}
     password: ${DB_PASSWORD:chat_service}
 
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: ${OLLAMA_READ_TIMEOUT:120s}
+
   ai:
+    retry:
+      max-attempts: 0
     session:
       repository:
         jdbc:

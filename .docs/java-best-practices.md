@@ -129,6 +129,7 @@ return chatClient.prompt()
 
 - Las tablas de sesión las crea `spring.ai.session.repository.jdbc.initialize-schema: always`. Un servicio sin entidades propias no necesita JPA.
 - URL y modelo con variables de entorno y valores locales por defecto: `${OLLAMA_BASE_URL:...}`, `${OLLAMA_CHAT_MODEL:...}`.
+- Tiempos límite hacia el modelo (`spring.http.clients`) y sin reintentos (`spring.ai.retry.max-attempts: 0`; por defecto son 10 con esperas de minutos). Un fallo del modelo responde 502 desde el advice (`ChatControllerAdvice`).
 - En los tests se simula el `ChatModel`; no se levanta Ollama. El test del servicio usa `DefaultSessionService` con `InMemorySessionRepository`, y el de integración usa `@MockitoBean ChatModel` con Postgres en Testcontainers.
 
 ## 10. Llamadas entre servicios
