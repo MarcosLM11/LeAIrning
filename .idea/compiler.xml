@@ -8,23 +8,23 @@
         <outputRelativeToContentRoot value="true" />
         <module name="api-gateway" />
       </profile>
-      <profile name="Annotation profile for notebook-service" enabled="true">
+      <profile name="Annotation profile for source-service" enabled="true">
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
         <processorPath useClasspath="false">
           <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/1.18.48/lombok-1.18.48.jar" />
         </processorPath>
-        <module name="notebook-service" />
         <module name="chat-service" />
+        <module name="source-service" />
         <module name="user-service" />
+        <module name="notebook-service" />
       </profile>
     </annotationProcessing>
     <bytecodeTargetLevel>
       <module name="auth-server" target="27" />
       <module name="config-server" target="27" />
       <module name="discovery-server" target="27" />
-      <module name="source-service" target="27" />
     </bytecodeTargetLevel>
   </component>
   <component name="JavacSettings">
