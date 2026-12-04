@@ -66,7 +66,7 @@ public class SourceService {
     private void applyResult(UUID id, SourceStatus status, Set<SourceStatus> from) {
         var changed = repository.changeStatus(id, status, from, Instant.now());
         if (changed == 0 && !repository.existsById(id)) {
-            storage.deleteParsed(id);
+            storage.deleteAll(id);
         }
     }
 

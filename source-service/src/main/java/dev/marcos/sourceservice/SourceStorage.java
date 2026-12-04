@@ -83,7 +83,7 @@ public class SourceStorage {
         deleteParsed(id);
     }
 
-    public void deleteParsed(UUID id) {
+    private void deleteParsed(UUID id) {
         run(() -> {
             client.listObjectsV2Paginator(request -> request.bucket(bucket).prefix("parsed/" + id + "/"))
                     .contents()

@@ -33,10 +33,10 @@ class SourceServiceTest {
     private SourceService service;
 
     @Test
-    void removesChunksWrittenAfterTheSourceWasDeleted() {
+    void removesWhatIngestionWroteAfterTheSourceWasDeleted() {
         service.documentParsed(id);
 
-        verify(storage).deleteParsed(id);
+        verify(storage).deleteAll(id);
     }
 
     @Test
