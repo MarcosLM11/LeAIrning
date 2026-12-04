@@ -1,6 +1,6 @@
 # Java best practices
 
-Prácticas, estilo y formato tomados de `user-service`, `chat-service`, `notebook-service`, `source-service` y `api-gateway`, como referencia para futuros microservicios.
+Prácticas, estilo y formato tomados de `user-service`, `chat-service`, `notebook-service`, `source-service`, `ingestion-service` y `api-gateway`, como referencia para futuros microservicios.
 
 Plataforma: Java 27, Spring Boot 4.2, Maven. Cada microservicio es un proyecto Maven independiente.
 
@@ -81,7 +81,8 @@ Controller → Service → Repository
 - `application.yaml`.
 - Datasource con variables de entorno y valores locales por defecto: `${DB_URL:...}`, `${DB_USERNAME:...}`, `${DB_PASSWORD:...}`. Los valores por defecto son solo para desarrollo.
 - Una base de datos y un usuario por servicio (`user_db` / `user_service`).
-- Actuator expone solo `health`.
+- Actuator expone solo `health`. Si un servicio sin seguridad expone operaciones (`deadletters` en `ingestion-service`), actuator escucha en un puerto propio solo en `127.0.0.1`.
+- Un worker sin API pública no lleva resource server.
 - En local, `compose.yaml` levanta un único PostgreSQL; cada base se declara en `postgres/init.sql` con `REVOKE CONNECT ... FROM PUBLIC`.
 - Los secretos que protegen datos guardados no tienen valor por defecto (`${SESSION_ENCRYPTION_KEY}`).
 
@@ -184,6 +185,8 @@ Tomado de `ingestion-service` (`UrlFetcher`).
 - En el gateway se simula `ClientRegistrationRepository`; no se levanta Keycloak.
 - `TestXxxServiceApplication` arranca la aplicación en local con ese contenedor.
 - No conservar el `contextLoads` generado si el test de integración ya levanta el contexto.
+- Kafka de test como `KafkaContainer` con `@ServiceConnection`; los resultados se leen con un consumidor del `ConsumerFactory`.
+- Un worker tiene `XxxIntegrationTest` (evento de entrada y de salida) en lugar de `XxxApiIntegrationTest`.
 
 ## 13. Formato
 
@@ -396,8 +399,36 @@ Deuda técnica (no copiar):
 - El relay del outbox solo admite una instancia: bloquear filas (`SKIP LOCKED`) antes de escalar.
 - No se guarda el motivo de un `IngestionFailed` ni hay reintento de una fuente `FAILED`.
 - Borrar un cuaderno no borra sus fuentes.
-- La URL prefirmada no restringe tamaño ni `Content-Type`, y no se valida el tipo real del fichero.
+- La URL prefirmada no restringe tamaño ni `Content-Type`; el tipo real lo comprueba `ingestion-service`, no la confirmación de la subida.
+- No consume `IngestionStarted` ni `IngestionProgress`, así que no hay estado `EXTRACTING`; `READY` espera a `knowledge-service`.
+- No publica `SourceReindexRequested` ni `SourceDeletionRequested`.
 - No se puede pedir otra URL de subida cuando caduca.
 - Una subida posterior al borrado deja un objeto huérfano: falta una regla de caducidad sobre `uploads/`.
 - Sin deduplicación por `sha256`.
+- `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
+
+## 18. Pendiente en `ingestion-service`
+
+Funcionalidades (ver el documento de arquitectura, §7.9):
+
+| Funcionalidad | Fase | Depende de |
+|---|---|---|
+| Troceado por estructura (títulos y secciones), solape de 64 tokens y chunks padre-hijo | Siguiente; obliga a reindexar si se hace tarde | Nada |
+| `sectionPath` en los metadatos de cada chunk | Siguiente | Troceado por estructura |
+| Limpieza de guiones de fin de línea | MVP | Nada |
+| Compresión `zstd` del JSONL | MVP | Nada |
+| PPTX, XLSX y EPUB | MVP | `source-service` ya admite el fichero |
+| OCR de imágenes y PDF escaneados | Posterior | Límite de concurrencia (`@ConcurrencyLimit`) |
+| YouTube, audio y vídeo con transcripción | Posterior | Tipos nuevos en `source-service` |
+| Consumir `SourceReindexRequested` | Posterior | Que `source-service` lo publique |
+
+Sin comprobar:
+
+- El flujo completo con `source-service` y `ingestion-service` arrancados contra `compose.yaml`, incluido el contenedor `browser` y webs públicas reales.
+
+Deuda técnica (no copiar):
+
+- El navegador solo hace peticiones `GET`: las webs que cargan su contenido con `POST` pueden quedar vacías.
+- El contenedor `browser` no activa el sandbox de Chromium y conserva salida a la red: endurecerlo antes de un despliegue real.
+- El consumidor supone que `leairning.source.events.v1` solo lleva `SourceRegistered`: filtrar por un campo `type` antes de añadir otro evento.
 - `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
