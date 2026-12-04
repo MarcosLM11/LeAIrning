@@ -12,6 +12,7 @@
         <option value="$PROJECT_DIR$/source-service/pom.xml" />
         <option value="$PROJECT_DIR$/user-service/pom.xml" />
         <option value="$PROJECT_DIR$/chat-service/pom.xml" />
+        <option value="$PROJECT_DIR$/ingestion-service/pom.xml" />
       </list>
     </option>
   </component>
