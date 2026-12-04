@@ -2082,7 +2082,7 @@ sequenceDiagram
     AS-->>B: 302 → gateway /login/oauth2/code?code=...
     B->>GW: code
     GW->>AS: POST /oauth2/token (code + verifier)
-    AS-->>GW: access_token (JWT, 5 min) + refresh_token (rotativo)
+    AS-->>GW: access_token (JWT, 5 min) + refresh_token
     GW-->>B: Set-Cookie SESSION (HttpOnly, Secure, SameSite=Strict)
     B->>GW: GET /api/v1/notebooks (cookie + X-XSRF-TOKEN)
     GW->>RS: Authorization: Bearer <JWT> (TokenRelay)
@@ -2092,7 +2092,7 @@ sequenceDiagram
 ```
 
 - **Ningún token llega al navegador** (mitiga robo de tokens por XSS).
-- Access tokens de vida corta (5 min), *refresh token rotation* y revocación.
+- Access tokens de vida corta (5 min) y revocación. Sin *refresh token rotation*: el gateway es un cliente confidencial que guarda los tokens cifrados, y con rotación las peticiones concurrentes reutilizaban el mismo refresh token y Keycloak cerraba la sesión.
 - Los resource servers validan `aud` específica por servicio (`aud: notebook-service`), evitando la reutilización de tokens entre servicios.
 - **Llamadas servicio-a-servicio:** `client_credentials` con scopes `internal:*`; los endpoints `/internal/**` no se enrutan en el gateway y exigen esos scopes. En Kubernetes se añade **mTLS** (service mesh opcional, p. ej. Linkerd) y `NetworkPolicies`.
 - **Propagación de identidad en eventos:** el `userId` viaja como extensión CloudEvents; los consumidores no confían ciegamente en él para autorizar acciones de usuario, solo para atribuir datos ya autorizados en origen.

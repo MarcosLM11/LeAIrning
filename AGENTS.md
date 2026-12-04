@@ -31,7 +31,7 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 - `chat-service`: needs the `chat` scope; conversations are private to their `sub`.
 - `notebook-service`: reading needs the `notebooks:read` scope and writing `notebooks:write`; notebooks are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Unverified emails are rejected; security classes live in the `security` package.
 - `source-service`: reading needs the `sources:read` scope and writing `sources:write`; sources are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Listing and registering first ask `notebook-service`, with the caller's token, whether the notebook is theirs. Files are uploaded to MinIO with a presigned URL. Confirming an upload, or creating a `TEXT` (its content is also written to MinIO) or `URL` source, stores `SourceRegistered` in an outbox that a scheduled relay sends to Kafka; `DocumentParsed` moves the source to `INDEXING` and `IngestionFailed` to `FAILED`. Unverified emails are rejected; security classes live in the `security` package.
-- `api-gateway`: `/api/**` answers 401 without a session; logout (`POST /logout` with the `X-XSRF-TOKEN` header) also ends the Keycloak session; sessions and tokens are stored encrypted in Redis.
+- `api-gateway`: `/api/**` answers 401 without a session or when its token can no longer be refreshed; refresh tokens are not rotated, because concurrent requests refresh at the same time; logout (`POST /logout` with the `X-XSRF-TOKEN` header) also ends the Keycloak session; sessions and tokens are stored encrypted in Redis.
 - No user has the `admin` role by default.
 
 ## Ingestion
