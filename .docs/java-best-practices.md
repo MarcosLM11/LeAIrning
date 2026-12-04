@@ -181,10 +181,73 @@ Tomado de `source-service`. Sin Spring Modulith.
 
 - Indentación de 4 espacios y llave de apertura en la misma línea.
 - Imports sin comodines, salvo que el IDE indique otra cosa.
-- Cadenas de llamadas y parámetros de records en varias líneas cuando mejora la lectura.
+- Cadenas de llamadas y parámetros de records en varias líneas cuando mejora la lectura (para el interior de las funciones, ver «Cuerpo de las funciones»).
 - Línea en blanco después de la llave de apertura de la clase.
 - JSON en tests con text blocks (`"""`).
 - Código y nombres en inglés.
+- Sin comentarios en el código, salvo en casos muy puntuales: el código se explica con sus nombres.
+
+### Cuerpo de las funciones
+
+Tomado de `IngestionService`, `SourceRegistrar` y `DeadLetterReplay`.
+
+- Una línea en blanco separa los bloques lógicos: preparación, comprobaciones, trabajo y resultado.
+- Las variables iniciales van juntas, con una línea en blanco antes del `try` o del bucle que las usa.
+- Línea en blanco antes y después de un `if` que corta el flujo (`return` o `throw`) en medio de la función. El `return` final puede ir pegado al último `if`.
+- Un objeto que se construye en varias líneas (`var result = new DocumentParsed(`) va separado por una línea en blanco antes y después.
+- Los pasos seguidos de una misma tarea van juntos, sin líneas en blanco entre ellos.
+- Una llamada o una condición se deja en una sola línea aunque sea larga. Se parten las cadenas (`stream`, builders) y los constructores con muchos argumentos.
+- Las funciones de dos o tres sentencias no necesitan líneas en blanco.
+
+```java
+public DocumentParsed ingest(SourceRegistered event) {
+    var sourceId = event.sourceId();
+    String hash = null;
+
+    try {
+        var file = storage.readSource(sourceId);
+        hash = sha256(file);
+        var done = journal.succeededJob(sourceId, hash);
+
+        if (done.isPresent()) {
+            return stored(event, done.get());
+        }
+
+        publisher.publishProgress(sourceId, new IngestionStarted(sourceId, event.notebookId(), IngestionJournal.PIPELINE_VERSION));
+        progress(sourceId, IngestionStage.DOWNLOADED);
+        var chunks = chunk(file);
+
+        var result = new DocumentParsed(
+                sourceId,
+                event.notebookId(),
+                ...
+        );
+
+        journal.succeeded(hash, result);
+        return result;
+    } catch (RuntimeException e) {
+        journal.failed(sourceId, hash, e);
+        throw e;
+    }
+}
+```
+
+```java
+private List<Chunk> chunk(byte[] file) {
+    List<Chunk> chunks;
+
+    try {
+        chunks = split(file);
+    } catch (RuntimeException e) {
+        throw new PermanentIngestionException("The PDF cannot be read", e);
+    }
+
+    if (chunks.isEmpty()) {
+        throw new PermanentIngestionException("The file has no extractable text");
+    }
+    return chunks;
+}
+```
 
 ### Anotaciones de entidad
 
