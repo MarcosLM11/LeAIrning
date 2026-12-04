@@ -61,7 +61,7 @@ Run inside a module directory:
 
 ```bash
 mvn test              # integration tests need Docker
-mvn spring-boot:run   # needs compose running; chat-service also needs Ollama (see each application.yaml)
+mvn spring-boot:run   # needs compose running; chat-service also needs Ollama and source-service needs notebook-service (see each application.yaml)
 ```
 
 ## Rules

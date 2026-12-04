@@ -1,6 +1,6 @@
 # Java best practices
 
-Prácticas, estilo y formato tomados de `user-service`, `chat-service`, `notebook-service` y `api-gateway`, como referencia para futuros microservicios.
+Prácticas, estilo y formato tomados de `user-service`, `chat-service`, `notebook-service`, `source-service` y `api-gateway`, como referencia para futuros microservicios.
 
 Plataforma: Java 27, Spring Boot 4.2, Maven. Cada microservicio es un proyecto Maven independiente.
 
@@ -37,6 +37,8 @@ Controller → Service → Repository
 - La identidad (`sub`, `username`, `email`) se toma del token, nunca del cuerpo: `UserRequest.toUser(request, jwt)`.
 - La respuesta no expone datos sensibles como `password`.
 - `@Builder` en records con muchos campos.
+- Reglas que cruzan varios campos con métodos `@AssertTrue` en el request (ver `SourceDTOs`).
+- `@JsonInclude(NON_NULL)` cuando un campo solo va en algunas respuestas (contenido en el detalle, URL de subida al crear).
 - Actualización parcial (`PATCH`) con un record propio, `XxxUpdateRequest`, y `toChanges(request)`: los campos `null` no cambian. En el servicio, un `setIfPresent(valor, entidad::setX)` por campo (ver `NotebookService`).
 
 ## 5. Entidades y persistencia
@@ -87,7 +89,7 @@ Controller → Service → Repository
 - Keycloak es el proveedor de identidad; ningún servicio guarda contraseñas ni emite tokens.
 - Cada responsabilidad en su propio bean o clase de configuración (`SecurityConfig`, `AuthorizationConfig`, `EmailVerificationConfig`).
 
-**Resource server** (`user-service`, `chat-service`, `notebook-service`):
+**Resource server** (`user-service`, `chat-service`, `notebook-service`, `source-service`):
 
 - `oauth2ResourceServer().jwt()`, stateless y sin CSRF; solo `health` y `/error` son públicos.
 - `issuer-uri` y `audiences` (el nombre del servicio) en `application.yaml`; el *audience mapper* en `keycloak/realm.json`.
@@ -125,7 +127,28 @@ return chatClient.prompt()
 - URL y modelo con variables de entorno y valores locales por defecto: `${OLLAMA_BASE_URL:...}`, `${OLLAMA_CHAT_MODEL:...}`.
 - En los tests se simula el `ChatModel`; no se levanta Ollama. El test del servicio usa `DefaultSessionService` con `InMemorySessionRepository`, y el de integración usa `@MockitoBean ChatModel` con Postgres en Testcontainers.
 
-## 10. Pruebas
+## 10. Llamadas entre servicios
+
+Tomado de `source-service` (`NotebookClient`).
+
+- `RestClient` creado a partir del `RestClient.Builder` autoconfigurado (`spring-boot-starter-restclient`). No usar OpenFeign.
+- URL del otro servicio con variable de entorno: `${NOTEBOOK_SERVICE_URL:...}`.
+- Tiempos límite siempre: `spring.http.clients.connect-timeout` y `read-timeout`.
+- Se reenvía el token del usuario (`jwt.getTokenValue()`); el servicio llamado aplica sus propias reglas de propiedad.
+- Un 404 se traduce a `false` u `Optional` vacío. El resto de fallos (`RestClientException`) responde 502 desde el advice, sin detalles internos.
+
+## 11. Almacenamiento de ficheros
+
+Tomado de `source-service` (`SourceStorage`).
+
+- MinIO con `io.minio:minio`. Con Maven hay que declarar además `com.squareup.okhttp3:okhttp-jvm`.
+- Los ficheros no pasan por la API: el cliente sube con una URL prefirmada `PUT` de 15 minutos.
+- Se sube a `uploads/` y al confirmar se copia a la clave final, para que la URL aún válida no reemplace un fichero confirmado.
+- Al confirmar se comprueba el tamaño de la copia; si no coincide, se borra y responde 409.
+- Al borrar, primero los objetos y después la fila, para poder reintentar.
+- La excepción comprobada del cliente se envuelve en `StorageException` (502 desde el advice).
+
+## 12. Pruebas
 
 | Fichero | Qué levanta | Qué simula | Qué cubre |
 |---|---|---|---|
@@ -135,12 +158,14 @@ return chatClient.prompt()
 
 - Un test de integración para el flujo principal; los casos de error van en los tests rápidos. El aislamiento entre usuarios que depende de una consulta se prueba también en el de integración.
 - Postgres o Redis de test en `TestcontainersConfiguration` con `@ServiceConnection`. Requiere Docker.
+- Contenedores sin `@ServiceConnection` (MinIO) como `GenericContainer` con un `DynamicPropertyRegistrar` (ver `StorageContainerConfiguration`).
+- Otro microservicio es la excepción a «no simular nada» en el de integración: `@MockitoBean` del cliente. El cliente se prueba aparte con `MockRestServiceServer` (`NotebookClientTest`).
 - En `XxxApiTest`: `@Import` de las clases de seguridad, `@MockitoBean JwtDecoder` y `JwtRequests`, que envía un token en cada petición. Otros roles con `.with(jwt().authorities(...))`. Si el servicio exige scopes, `JwtRequests` los incluye en el claim `scope`.
 - En el gateway se simula `ClientRegistrationRepository`; no se levanta Keycloak.
 - `TestXxxServiceApplication` arranca la aplicación en local con ese contenedor.
 - No conservar el `contextLoads` generado si el test de integración ya levanta el contexto.
 
-## 11. Formato
+## 13. Formato
 
 - Indentación de 4 espacios y llave de apertura en la misma línea.
 - Imports sin comodines, salvo que el IDE indique otra cosa.
@@ -252,18 +277,18 @@ mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
         .andExpect(status().isBadRequest());
 ```
 
-## 12. Pendiente en `user-service` (no copiar)
+## 14. Pendiente en `user-service` (no copiar)
 
 - No se controlan `username` ni `email` duplicados.
 - `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
 
-## 13. Pendiente en `chat-service` (no copiar)
+## 15. Pendiente en `chat-service` (no copiar)
 
 - `message` no tiene límite de tamaño.
 - Los errores del modelo llegan al cliente como un 500 genérico.
 - `initialize-schema: always` es temporal: pasar a migraciones antes de tener datos que conservar.
 
-## 14. Pendiente en `notebook-service`
+## 16. Pendiente en `notebook-service`
 
 Funcionalidades (ver el documento de arquitectura, §3.2 y §7.7):
 
@@ -281,3 +306,14 @@ Deuda técnica (no copiar):
 
 - `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
 - `DELETE` borra definitivamente hasta que exista la papelera.
+
+## 17. Pendiente en `source-service`
+
+- Solo tipos `FILE` y `TEXT`; faltan URL, YouTube, audio, vídeo e imagen.
+- Sin eventos: Kafka y outbox llegan con `ingestion-service`.
+- Borrar un cuaderno no borra sus fuentes.
+- La URL prefirmada no restringe tamaño ni `Content-Type`, y no se valida el tipo real del fichero.
+- No se puede pedir otra URL de subida cuando caduca.
+- Una subida posterior al borrado deja un objeto huérfano: falta una regla de caducidad sobre `uploads/`.
+- Sin deduplicación por `sha256`.
+- `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
