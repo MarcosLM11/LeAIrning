@@ -29,7 +29,7 @@ public class SourceService {
         if (!notebooks.exists(source.getNotebookId(), token)) {
             return Optional.empty();
         }
-        return Optional.of(repository.save(source));
+        return Optional.of(registrar.create(source));
     }
 
     public Optional<String> uploadUrl(Source source) {

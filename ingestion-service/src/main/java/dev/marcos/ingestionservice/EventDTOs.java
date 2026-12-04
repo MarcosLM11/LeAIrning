@@ -7,7 +7,8 @@ public class EventDTOs {
     public record SourceRegistered(
             UUID sourceId,
             UUID notebookId,
-            String contentType
+            String contentType,
+            String url
     ) {
     }
 
@@ -31,7 +32,7 @@ public class EventDTOs {
             String contentKey,
             String contentSha256,
             int chunkCount,
-            int pageCount,
+            Integer pageCount,
             String language,
             String pipelineVersion
     ) {

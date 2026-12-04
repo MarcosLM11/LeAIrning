@@ -15,6 +15,22 @@ public class SourceRegistrar {
     private final SourceRepository repository;
     private final OutboxRepository outbox;
     private final JsonMapper mapper;
+    private final SourceStorage storage;
+
+    @Transactional
+    public Source create(Source source) {
+        var saved = repository.save(source);
+
+        if (saved.getStatus() != SourceStatus.REGISTERED) {
+            return saved;
+        }
+
+        if (saved.getType() == SourceType.TEXT) {
+            storage.writeText(saved.getId(), saved.getContent());
+        }
+        announce(saved);
+        return saved;
+    }
 
     @Transactional
     public void register(Source source) {
@@ -25,8 +41,11 @@ public class SourceRegistrar {
         if (changed == 0) {
             return;
         }
+        announce(source);
+    }
 
-        var event = new SourceRegistered(source.getId(), source.getNotebookId(), source.getContentType());
+    private void announce(Source source) {
+        var event = new SourceRegistered(source.getId(), source.getNotebookId(), source.getContentType(), source.getUrl());
         outbox.save(OutboxEvent.builder()
                 .topic(KafkaConfig.SOURCE_TOPIC)
                 .messageKey(source.getId().toString())

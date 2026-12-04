@@ -3,6 +3,7 @@ package dev.marcos.sourceservice;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -44,6 +45,13 @@ public class SourceStorage {
                         .putObjectRequest(request -> request.bucket(bucket).key(uploadKey(id))))
                 .url()
                 .toString());
+    }
+
+    public void writeText(UUID id, String text) {
+        run(() -> client.putObject(
+                request -> request.bucket(bucket).key(fileKey(id)).contentType("text/plain; charset=utf-8"),
+                RequestBody.fromString(text)
+        ));
     }
 
     public OptionalLong promoteUpload(UUID id) {

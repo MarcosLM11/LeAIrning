@@ -5,13 +5,10 @@ import dev.marcos.ingestionservice.EventDTOs.IngestionProgress;
 import dev.marcos.ingestionservice.EventDTOs.IngestionStarted;
 import dev.marcos.ingestionservice.EventDTOs.SourceRegistered;
 import lombok.RequiredArgsConstructor;
-import org.apache.pdfbox.Loader;
 import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -30,18 +27,16 @@ public class IngestionService {
     private final IngestionJournal journal;
     private final IngestionPublisher publisher;
     private final LanguageIdentifier languages;
+    private final DocumentExtractor extractor;
+    private final UrlFetcher fetcher;
 
     public DocumentParsed ingest(SourceRegistered event) {
         var sourceId = event.sourceId();
         String hash = null;
 
         try {
-            if (!"application/pdf".equals(event.contentType())) {
-                throw new PermanentIngestionException("Unsupported content type: " + event.contentType());
-            }
-
-            var file = storage.readSource(sourceId);
-            hash = sha256(file);
+            var content = content(event);
+            hash = sha256(content.bytes());
             var done = journal.succeededJob(sourceId, hash);
 
             if (done.isPresent()) {
@@ -50,8 +45,8 @@ public class IngestionService {
 
             publisher.publishProgress(sourceId, new IngestionStarted(sourceId, event.notebookId(), IngestionJournal.PIPELINE_VERSION));
             progress(sourceId, IngestionStage.DOWNLOADED);
-            var pageCount = pageCount(file);
-            var chunks = chunk(file);
+            var extraction = extractor.extract(content);
+            var chunks = chunk(extraction);
             progress(sourceId, IngestionStage.CHUNKED);
             var jsonl = chunks.stream()
                     .map(mapper::writeValueAsString)
@@ -65,7 +60,7 @@ public class IngestionService {
                     key,
                     sha256(jsonl.getBytes(StandardCharsets.UTF_8)),
                     chunks.size(),
-                    pageCount,
+                    extraction.pageCount(),
                     languages.identify(chunks.stream().map(Chunk::text).collect(Collectors.joining("\n"))),
                     IngestionJournal.PIPELINE_VERSION
             );
@@ -95,39 +90,28 @@ public class IngestionService {
         publisher.publishProgress(sourceId, new IngestionProgress(sourceId, stage, stage.percent()));
     }
 
-    private static int pageCount(byte[] file) {
-        try (var document = Loader.loadPDF(file)) {
-            return document.getNumberOfPages();
-        } catch (IOException e) {
-            throw new PermanentIngestionException("The PDF cannot be read", e);
+    private SourceContent content(SourceRegistered event) {
+        if (event.url() != null) {
+            return fetcher.fetch(event.url());
         }
+
+        if (!extractor.supports(event.contentType())) {
+            throw new PermanentIngestionException("Unsupported content type: " + event.contentType());
+        }
+        return new SourceContent(storage.readSource(event.sourceId()), event.contentType(), null);
     }
 
-    private List<Chunk> chunk(byte[] file) {
-        List<Chunk> chunks;
-
-        try {
-            chunks = split(file);
-        } catch (RuntimeException e) {
-            throw new PermanentIngestionException("The PDF cannot be read", e);
-        }
-
-        if (chunks.isEmpty()) {
-            throw new PermanentIngestionException("The file has no extractable text");
-        }
-        return chunks;
-    }
-
-    private List<Chunk> split(byte[] file) {
-        var pages = new PagePdfDocumentReader(new ByteArrayResource(file)).get()
+    private List<Chunk> chunk(Extraction extraction) {
+        var documents = extraction.documents()
                 .stream()
-                .map(page -> page.mutate().text(page.getText().replaceAll("[ \\t]+", " ").strip()).build())
+                .map(document -> document.mutate().text(normalize(document.getText())).build())
                 .toList();
 
-        return TokenTextSplitter.builder()
+        var chunks = TokenTextSplitter.builder()
                 .withChunkSize(CHUNK_TOKENS)
+                .withMinChunkLengthToEmbed(0)
                 .build()
-                .apply(pages)
+                .apply(documents)
                 .stream()
                 .filter(document -> !document.getText().isBlank())
                 .map(document -> new Chunk(
@@ -135,6 +119,15 @@ public class IngestionService {
                         (Integer) document.getMetadata().get(PagePdfDocumentReader.METADATA_START_PAGE_NUMBER)
                 ))
                 .toList();
+
+        if (chunks.isEmpty()) {
+            throw new PermanentIngestionException("The document has no extractable text");
+        }
+        return chunks;
+    }
+
+    private static String normalize(String text) {
+        return text.replaceAll("[ \\t\\x0B\\f\\r\u00a0]+", " ").replaceAll(" ?\\n[ \\n]*\\n ?", "\n\n").strip();
     }
 
     private static String sha256(byte[] file) {

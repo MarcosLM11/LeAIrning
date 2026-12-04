@@ -8,7 +8,8 @@ public class EventDTOs {
     public record SourceRegistered(
             UUID sourceId,
             UUID notebookId,
-            String contentType
+            String contentType,
+            String url
     ) {
     }
 

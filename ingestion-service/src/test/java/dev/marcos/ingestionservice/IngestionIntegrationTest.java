@@ -76,8 +76,8 @@ class IngestionIntegrationTest {
         try (var consumer = consumers.createConsumer("retries", "retries")) {
             consumer.subscribe(List.of(IngestionPublisher.TOPIC));
 
-            send(new SourceRegistered(delayed, NOTEBOOK, "application/pdf"));
-            send(new SourceRegistered(next, NOTEBOOK, "application/pdf"));
+            send(new SourceRegistered(delayed, NOTEBOOK, "application/pdf", null));
+            send(new SourceRegistered(next, NOTEBOOK, "application/pdf", null));
             var keys = new ArrayList<>();
             await().atMost(Duration.ofSeconds(60)).until(() -> {
                 consumer.poll(Duration.ofMillis(500)).forEach(record -> {
@@ -103,11 +103,11 @@ class IngestionIntegrationTest {
         try (var consumer = consumers.createConsumer("test", "test")) {
             consumer.subscribe(List.of(IngestionPublisher.TOPIC));
 
-            send(new SourceRegistered(parsed, NOTEBOOK, "application/pdf"));
+            send(new SourceRegistered(parsed, NOTEBOOK, "application/pdf", null));
             var success = next(consumer);
-            send(new SourceRegistered(parsed, NOTEBOOK, "application/pdf"));
+            send(new SourceRegistered(parsed, NOTEBOOK, "application/pdf", null));
             var repeated = next(consumer);
-            send(new SourceRegistered(failed, NOTEBOOK, "text/plain"));
+            send(new SourceRegistered(failed, NOTEBOOK, "image/png", null));
             var failure = next(consumer);
 
             assertEquals(parsed.toString(), success.key());
@@ -124,7 +124,7 @@ class IngestionIntegrationTest {
             consumer.subscribe(List.of(IngestionListener.DEAD_LETTER_TOPIC));
             var dead = KafkaTestUtils.getSingleRecord(consumer, IngestionListener.DEAD_LETTER_TOPIC, Duration.ofSeconds(30));
             // The original message is kept untouched, so it can be sent again.
-            assertEquals(mapper.writeValueAsString(new SourceRegistered(failed, NOTEBOOK, "text/plain")), dead.value());
+            assertEquals(mapper.writeValueAsString(new SourceRegistered(failed, NOTEBOOK, "image/png", null)), dead.value());
         }
         try (var consumer = consumers.createConsumer("progress", "progress")) {
             consumer.subscribe(List.of(IngestionPublisher.PROGRESS_TOPIC));

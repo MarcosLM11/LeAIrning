@@ -23,6 +23,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import static org.awaitility.Awaitility.await;
@@ -128,6 +129,42 @@ class SourceApiIntegrationTest {
         mvc.perform(delete(URL, id)).andExpect(status().isNoContent());
         mvc.perform(get(URL, id)).andExpect(status().isNotFound());
         assertEquals(0, s3.listObjectsV2(request -> request.bucket(bucket).prefix("parsed/" + id)).keyCount());
+    }
+
+    @Test
+    void announcesTextAndUrlSourcesAsSoonAsTheyAreCreated() throws Exception {
+        when(notebooks.exists(eq(notebookId), any())).thenReturn(true);
+
+        var text = create("""
+                {"type":"TEXT","name":"note","content":"canción"}
+                """);
+        var url = create("""
+                {"type":"URL","name":"page","url":"https://example.org/page"}
+                """);
+
+        var stored = s3.getObjectAsBytes(request -> request.bucket(bucket).key("sources/" + text));
+        assertEquals("canción", stored.asUtf8String());
+        try (var consumer = consumers.createConsumer("created", "created")) {
+            consumer.subscribe(List.of(KafkaConfig.SOURCE_TOPIC));
+            var events = new HashMap<Object, String>();
+            await().atMost(Duration.ofSeconds(30)).until(() -> {
+                consumer.poll(Duration.ofMillis(500))
+                        .forEach(record -> events.put(record.key(), (String) record.value()));
+                return events.containsKey(text) && events.containsKey(url);
+            });
+            assertEquals("https://example.org/page", JsonPath.read(events.get(url), "$.url"));
+            assertEquals("text/plain", JsonPath.read(events.get(text), "$.contentType"));
+        }
+    }
+
+    private String create(String body) throws Exception {
+        var response = mvc.perform(post("/api/v1/notebooks/{id}/sources", notebookId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("REGISTERED"))
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
     }
 
     private static void upload(String url, String body) throws IOException, InterruptedException {

@@ -52,6 +52,9 @@ public class Source {
 
     private long sizeBytes;
 
+    @Column(updatable = false, length = 2048)
+    private String url;
+
     @Column(columnDefinition = "text")
     private String content;
 
