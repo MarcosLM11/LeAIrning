@@ -374,8 +374,6 @@ mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
 
 ## 15. Pendiente en `chat-service` (no copiar)
 
-- `message` no tiene límite de tamaño.
-- Los errores del modelo llegan al cliente como un 500 genérico.
 - `initialize-schema: always` es temporal: pasar a migraciones antes de tener datos que conservar.
 
 ## 16. Pendiente en `notebook-service`

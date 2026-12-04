@@ -59,6 +59,17 @@ class ChatApiTest {
     }
 
     @Test
+    void rejectsTooLongMessage() throws Exception {
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"conversationId":"%s","message":"%s"}
+                                """.formatted(UUID.randomUUID(), "x".repeat(10_001))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void rejectsBlankMessage() throws Exception {
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                         .content("""
