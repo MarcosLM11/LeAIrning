@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 // Sends every MockMvc request with a token, unless the request says otherwise.
 @TestConfiguration(proxyBeanMethods = false)
-class JwtRequests {
+public class JwtRequests {
 
     @Bean
     MockMvcBuilderCustomizer authenticatedByDefault() {

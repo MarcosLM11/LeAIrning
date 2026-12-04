@@ -8,7 +8,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 @TestConfiguration(proxyBeanMethods = false)
-class JwtRequests {
+public class JwtRequests {
 
     @Bean
     MockMvcBuilderCustomizer authenticatedByDefault() {

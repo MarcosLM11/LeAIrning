@@ -8,9 +8,9 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
-class PdfFiles {
+public class PdfFiles {
 
-    static byte[] withPages(String... texts) throws IOException {
+    public static byte[] withPages(String... texts) throws IOException {
         try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
             for (var text : texts) {
                 var page = new PDPage();

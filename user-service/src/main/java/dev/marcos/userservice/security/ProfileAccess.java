@@ -1,6 +1,6 @@
 package dev.marcos.userservice.security;
 
-import dev.marcos.userservice.UserService;
+import dev.marcos.userservice.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import java.util.UUID;
