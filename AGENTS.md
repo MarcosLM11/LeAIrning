@@ -13,7 +13,7 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | `chat-service` | 8082 |
 | `notebook-service` | 8083 |
 | `source-service` | 8084 |
-| `ingestion-service` | 8085 |
+| `ingestion-service` | 8085 (actuator 9085, local only) |
 | MinIO (`compose.yaml`, source files) | 9100 |
 | Keycloak (`compose.yaml`) | 9000 |
 | PostgreSQL (`compose.yaml`) | 5432 |
@@ -30,7 +30,7 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 - `notebook-service`: reading needs the `notebooks:read` scope and writing `notebooks:write`; notebooks are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Unverified emails are rejected; security classes live in the `security` package.
 - `source-service`: reading needs the `sources:read` scope and writing `sources:write`; sources are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Listing and registering first ask `notebook-service`, with the caller's token, whether the notebook is theirs. Files are uploaded to MinIO with a presigned URL. Confirming an upload stores `SourceRegistered` in an outbox that a scheduled relay sends to Kafka; `DocumentParsed` moves the source to `INDEXING` and `IngestionFailed` to `FAILED`. Unverified emails are rejected; security classes live in the `security` package.
 - `api-gateway`: `/api/**` answers 401 without a session; logout (`POST /logout` with the `X-XSRF-TOKEN` header) also ends the Keycloak session; sessions and tokens are stored encrypted in Redis.
-- `ingestion-service`: Kafka worker without a public API or security; only `health` is exposed. It consumes `SourceRegistered` (PDF only), writes the chunks to MinIO under `parsed/` and publishes `DocumentParsed` or `IngestionFailed`. Permanent errors (`PermanentIngestionException`) are not retried; the rest go through non-blocking retry topics (`leairning.source.events.v1-retry-<n>`, about 26 minutes in total). Failed messages go to `leairning.source.events.v1.dlt`, whose handler publishes `IngestionFailed`. Jobs (idempotent by source, file hash and pipeline version) and every failed attempt are stored in `ingestion_db`.
+- `ingestion-service`: Kafka worker without a public API or security; actuator (`health`, `deadletters`) listens on port 9085 bound to `127.0.0.1`. It consumes `SourceRegistered` (PDF only), writes the chunks to MinIO under `parsed/` and publishes `DocumentParsed` or `IngestionFailed`; `IngestionStarted` and `IngestionProgress` go to `leairning.ingestion.progress.v1`. `POST /actuator/deadletters` replays the dead letters. Permanent errors (`PermanentIngestionException`) are not retried; the rest go through non-blocking retry topics (`leairning.source.events.v1-retry-<n>`, about 26 minutes in total). Failed messages go to `leairning.source.events.v1.dlt`, whose handler publishes `IngestionFailed`. Jobs (idempotent by source, file hash and pipeline version) and every failed attempt are stored in `ingestion_db`.
 - No user has the `admin` role by default.
 
 ## Documentation

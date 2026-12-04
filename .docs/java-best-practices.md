@@ -156,7 +156,7 @@ Tomado de `source-service`. Sin Spring Modulith.
 
 - Quien guarda en base de datos y publica escribe el cambio y un `OutboxEvent` en la misma transacción (`SourceRegistrar`); `OutboxRelay` lo envía y lo borra.
 - El consumidor es idempotente: cambia el estado con un único `update` condicionado al estado anterior.
-- La clave del mensaje es el id del agregado y el tipo va en la cabecera `ce_type`.
+- La clave del mensaje es el id del agregado. No se usan cabeceras CloudEvents (§9.5 del documento de arquitectura no se aplica): cuando un topic lleva varios tipos, el tipo va en el campo `type` del JSON.
 - Los errores que un reintento no arregla lanzan una excepción propia no reintentable; el resto se reintenta con espera exponencial en topics de reintento (`@RetryableTopic`), nunca bloqueando la partición (ver `IngestionListener`).
 - Lo que no se puede procesar va a `<topic>.dlt` sin modificar el mensaje.
 
