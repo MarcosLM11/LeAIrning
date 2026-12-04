@@ -52,6 +52,14 @@ public class IngestionJob {
 
     private int chunkCount;
 
+    @Column(length = 64)
+    private String contentSha256;
+
+    private Integer pageCount;
+
+    @Column(length = 20)
+    private String language;
+
     @CreationTimestamp
     private Instant createdAt;
     @UpdateTimestamp

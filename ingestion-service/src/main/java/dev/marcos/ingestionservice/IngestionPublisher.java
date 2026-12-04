@@ -1,11 +1,10 @@
 package dev.marcos.ingestionservice;
 
 import lombok.RequiredArgsConstructor;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
-import java.nio.charset.StandardCharsets;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.UUID;
 
 @Component
@@ -13,13 +12,22 @@ import java.util.UUID;
 public class IngestionPublisher {
 
     public static final String TOPIC = "leairning.ingestion.events.v1";
+    public static final String PROGRESS_TOPIC = "leairning.ingestion.progress.v1";
 
     private final KafkaTemplate<String, String> kafka;
     private final JsonMapper mapper;
 
     public void publish(UUID sourceId, Object event) {
-        var record = new ProducerRecord<>(TOPIC, sourceId.toString(), mapper.writeValueAsString(event));
-        record.headers().add("ce_type", event.getClass().getSimpleName().getBytes(StandardCharsets.UTF_8));
-        kafka.send(record).join();
+        kafka.send(TOPIC, sourceId.toString(), json(event)).join();
+    }
+
+    public void publishProgress(UUID sourceId, Object event) {
+        kafka.send(PROGRESS_TOPIC, sourceId.toString(), json(event));
+    }
+
+    private String json(Object event) {
+        var node = (ObjectNode) mapper.valueToTree(event);
+        node.put("type", event.getClass().getSimpleName());
+        return mapper.writeValueAsString(node);
     }
 }

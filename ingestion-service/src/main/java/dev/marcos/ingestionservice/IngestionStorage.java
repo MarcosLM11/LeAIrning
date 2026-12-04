@@ -30,8 +30,8 @@ public class IngestionStorage {
         }
     }
 
-    public String writeParsed(UUID id, String jsonl) {
-        var key = "parsed/" + id + "/v1.jsonl";
+    public String writeParsed(UUID id, String version, String jsonl) {
+        var key = "parsed/" + id + "/v" + version + ".jsonl";
         try {
             client.putObject(
                     request -> request.bucket(bucket).key(key).contentType("application/jsonl"),

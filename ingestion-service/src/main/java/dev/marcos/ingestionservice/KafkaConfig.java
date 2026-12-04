@@ -18,6 +18,11 @@ public class KafkaConfig {
     }
 
     @Bean
+    NewTopic ingestionProgress() {
+        return TopicBuilder.name(IngestionPublisher.PROGRESS_TOPIC).build();
+    }
+
+    @Bean
     NewTopic ingestionEvents() {
         return TopicBuilder.name(IngestionPublisher.TOPIC).build();
     }

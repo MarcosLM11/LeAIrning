@@ -1,11 +1,9 @@
 package dev.marcos.sourceservice;
 
 import lombok.RequiredArgsConstructor;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import java.nio.charset.StandardCharsets;
 
 @Component
 @RequiredArgsConstructor
@@ -17,9 +15,7 @@ public class OutboxRelay {
     @Scheduled(fixedDelay = 1000)
     public void publishPending() {
         for (var event : outbox.findTop100ByOrderByCreatedAt()) {
-            var record = new ProducerRecord<>(event.getTopic(), event.getMessageKey(), event.getPayload());
-            record.headers().add("ce_type", event.getType().getBytes(StandardCharsets.UTF_8));
-            kafka.send(record).join();
+            kafka.send(event.getTopic(), event.getMessageKey(), event.getPayload()).join();
             outbox.delete(event);
         }
     }

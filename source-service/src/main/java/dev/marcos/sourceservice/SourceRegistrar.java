@@ -21,10 +21,12 @@ public class SourceRegistrar {
         var changed = repository.changeStatus(
                 source.getId(), SourceStatus.REGISTERED, Set.of(SourceStatus.PENDING_UPLOAD), Instant.now()
         );
+
         if (changed == 0) {
             return;
         }
-        var event = new SourceRegistered(source.getId(), source.getContentType());
+
+        var event = new SourceRegistered(source.getId(), source.getNotebookId(), source.getContentType());
         outbox.save(OutboxEvent.builder()
                 .topic(KafkaConfig.SOURCE_TOPIC)
                 .messageKey(source.getId().toString())

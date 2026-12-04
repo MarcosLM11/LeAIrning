@@ -7,12 +7,14 @@ public class EventDTOs {
 
     public record SourceRegistered(
             UUID sourceId,
+            UUID notebookId,
             String contentType
     ) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record IngestionResult(
+            String type,
             UUID sourceId
     ) {
     }

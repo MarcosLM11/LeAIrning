@@ -24,10 +24,13 @@ spring:
       max-poll-records: 1
 
 management:
+  server:
+    port: 9085
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,deadletters
 
 leairning:
   storage:
@@ -35,3 +38,5 @@ leairning:
     access-key: ${STORAGE_ACCESS_KEY:minioadmin}
     secret-key: ${STORAGE_SECRET_KEY:minioadmin}
     bucket: ${STORAGE_BUCKET:sources}
+    attempt-timeout: ${STORAGE_ATTEMPT_TIMEOUT:30s}
+    call-timeout: ${STORAGE_CALL_TIMEOUT:60s}

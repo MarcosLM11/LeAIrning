@@ -6,7 +6,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.json.JsonMapper;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,10 +37,8 @@ class IngestionEventListenerTest {
     }
 
     private ConsumerRecord<String, String> event(String type) {
-        var record = new ConsumerRecord<>(KafkaConfig.INGESTION_TOPIC, 0, 0, id.toString(), """
-                {"sourceId":"%s","reason":"broken"}
-                """.formatted(id));
-        record.headers().add("ce_type", type.getBytes(StandardCharsets.UTF_8));
-        return record;
+        return new ConsumerRecord<>(KafkaConfig.INGESTION_TOPIC, 0, 0, id.toString(), """
+                {"type":"%s","sourceId":"%s","reason":"broken"}
+                """.formatted(type, id));
     }
 }

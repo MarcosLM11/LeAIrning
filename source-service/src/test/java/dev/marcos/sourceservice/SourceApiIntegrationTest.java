@@ -22,7 +22,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -111,16 +110,14 @@ class SourceApiIntegrationTest {
             var event = KafkaTestUtils.getSingleRecord(consumer, KafkaConfig.SOURCE_TOPIC, Duration.ofSeconds(30));
             assertEquals(id.toString(), event.key());
             assertEquals(id.toString(), JsonPath.read((String) event.value(), "$.sourceId"));
-            assertEquals("SourceRegistered",
-                    new String(event.headers().lastHeader("ce_type").value(), StandardCharsets.UTF_8));
+            assertEquals(notebookId.toString(), JsonPath.read((String) event.value(), "$.notebookId"));
         }
 
         var parsedKey = "parsed/" + id + "/v1.jsonl";
         s3.putObject(request -> request.bucket(bucket).key(parsedKey), RequestBody.fromString("{}"));
         var parsed = new ProducerRecord<>(KafkaConfig.INGESTION_TOPIC, id.toString(), """
-                {"sourceId":"%s","contentKey":"%s","chunkCount":1}
+                {"type":"DocumentParsed","sourceId":"%s","contentKey":"%s","chunkCount":1}
                 """.formatted(id, parsedKey));
-        parsed.headers().add("ce_type", "DocumentParsed".getBytes(StandardCharsets.UTF_8));
         kafka.send(parsed).join();
         await().atMost(Duration.ofSeconds(30))
                 .until(() -> repository.findById(id).orElseThrow().getStatus() == SourceStatus.INDEXING);

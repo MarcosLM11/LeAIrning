@@ -1,6 +1,7 @@
 package dev.marcos.ingestionservice;
 
 import dev.marcos.ingestionservice.EventDTOs.DocumentParsed;
+import dev.marcos.ingestionservice.EventDTOs.IngestionProgress;
 import dev.marcos.ingestionservice.EventDTOs.SourceRegistered;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.when;
 class IngestionServiceTest {
 
     private final UUID id = UUID.randomUUID();
+    private final UUID notebookId = UUID.randomUUID();
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
@@ -32,71 +34,89 @@ class IngestionServiceTest {
     @Mock
     private IngestionJournal journal;
 
+    @Mock
+    private IngestionPublisher publisher;
+
+    @Mock
+    private LanguageIdentifier languages;
+
     @Test
     void writesOneChunkPerPageWithItsNumber() throws IOException {
-        var service = new IngestionService(storage, mapper, journal);
-        when(storage.readSource(id)).thenReturn(PdfFiles.withPages("First page", "Second page"));
-        when(storage.writeParsed(eq(id), anyString())).thenReturn("key");
+        var service = new IngestionService(storage, mapper, journal, publisher, languages);
+        when(storage.readSource(id)).thenReturn(PdfFiles.withPages("First page", "Second page", ""));
+        when(storage.writeParsed(eq(id), anyString(), anyString())).thenReturn("key");
 
-        var parsed = service.ingest(new SourceRegistered(id, "application/pdf"));
+        var parsed = service.ingest(new SourceRegistered(id, notebookId, "application/pdf"));
 
         var jsonl = ArgumentCaptor.forClass(String.class);
-        verify(storage).writeParsed(eq(id), jsonl.capture());
+        verify(storage).writeParsed(eq(id), anyString(), jsonl.capture());
         var chunks = jsonl.getValue().lines().map(line -> mapper.readValue(line, Chunk.class)).toList();
-        assertEquals(new DocumentParsed(id, "key", 2), parsed);
+        assertEquals(notebookId, parsed.notebookId());
+        assertEquals(2, parsed.chunkCount());
+        assertEquals(3, parsed.pageCount());
+        assertEquals(64, parsed.contentSha256().length());
+        verify(publisher).publishProgress(id, new IngestionProgress(id, IngestionStage.STORED, 90));
         assertEquals(2, chunks.get(1).page());
         assertEquals("Second page", chunks.get(1).text().strip());
     }
 
     @Test
     void rejectsFileWithoutText() throws IOException {
-        var service = new IngestionService(storage, mapper, journal);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages);
         when(storage.readSource(id)).thenReturn(PdfFiles.withPages(""));
 
         assertThrows(PermanentIngestionException.class,
-                () -> service.ingest(new SourceRegistered(id, "application/pdf")));
+                () -> service.ingest(new SourceRegistered(id, notebookId, "application/pdf")));
     }
 
     @Test
     void rejectsUnsupportedContentTypeWithoutReadingIt() {
-        var service = new IngestionService(storage, mapper, journal);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages);
 
         assertThrows(PermanentIngestionException.class,
-                () -> service.ingest(new SourceRegistered(id, "text/plain")));
+                () -> service.ingest(new SourceRegistered(id, notebookId, "text/plain")));
         verifyNoInteractions(storage);
     }
 
     @Test
     void treatsCorruptPdfAsPermanent() {
-        var service = new IngestionService(storage, mapper, journal);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages);
         when(storage.readSource(id)).thenReturn("not a pdf".getBytes());
 
         var failure = assertThrows(PermanentIngestionException.class,
-                () -> service.ingest(new SourceRegistered(id, "application/pdf")));
+                () -> service.ingest(new SourceRegistered(id, notebookId, "application/pdf")));
         verify(journal).failed(eq(id), anyString(), eq(failure));
     }
 
     @Test
     void leavesStorageOutageRetryableAndRecordsIt() {
-        var service = new IngestionService(storage, mapper, journal);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages);
         var outage = new StorageException(new IllegalStateException("down"));
         when(storage.readSource(id)).thenThrow(outage);
 
         assertThrows(StorageException.class,
-                () -> service.ingest(new SourceRegistered(id, "application/pdf")));
+                () -> service.ingest(new SourceRegistered(id, notebookId, "application/pdf")));
         verify(journal).failed(id, null, outage);
     }
 
     @Test
     void doesNotParseAgainAnAlreadyIngestedFile() {
-        var service = new IngestionService(storage, mapper, journal);
-        var job = IngestionJob.builder().contentKey("key").chunkCount(3).build();
+        var service = new IngestionService(storage, mapper, journal, publisher, languages);
+        var job = IngestionJob.builder()
+                .contentKey("key")
+                .contentSha256("sha")
+                .chunkCount(3)
+                .pageCount(4)
+                .language("es")
+                .pipelineVersion("2")
+                .build();
         when(storage.readSource(id)).thenReturn("same file".getBytes());
         when(journal.succeededJob(eq(id), anyString())).thenReturn(Optional.of(job));
 
-        var parsed = service.ingest(new SourceRegistered(id, "application/pdf"));
+        var parsed = service.ingest(new SourceRegistered(id, notebookId, "application/pdf"));
 
-        assertEquals(new DocumentParsed(id, "key", 3), parsed);
-        verify(storage, never()).writeParsed(eq(id), anyString());
+        assertEquals(new DocumentParsed(id, notebookId, "key", "sha", 3, 4, "es", "2"), parsed);
+        verifyNoInteractions(publisher);
+        verify(storage, never()).writeParsed(eq(id), anyString(), anyString());
     }
 }

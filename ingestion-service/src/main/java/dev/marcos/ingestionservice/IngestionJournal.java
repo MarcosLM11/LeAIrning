@@ -1,5 +1,6 @@
 package dev.marcos.ingestionservice;
 
+import dev.marcos.ingestionservice.EventDTOs.DocumentParsed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,7 +11,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class IngestionJournal {
 
-    static final String PIPELINE_VERSION = "1";
+    static final String PIPELINE_VERSION = "2";
     private final IngestionJobRepository jobs;
     private final IngestionErrorRepository errors;
 
@@ -19,10 +20,13 @@ public class IngestionJournal {
     }
 
     @Transactional
-    public void succeeded(UUID sourceId, String contentHash, String contentKey, int chunkCount) {
-        var job = attempt(sourceId, contentHash, JobStatus.SUCCEEDED);
-        job.setContentKey(contentKey);
-        job.setChunkCount(chunkCount);
+    public void succeeded(String contentHash, DocumentParsed result) {
+        var job = attempt(result.sourceId(), contentHash, JobStatus.SUCCEEDED);
+        job.setContentKey(result.contentKey());
+        job.setContentSha256(result.contentSha256());
+        job.setChunkCount(result.chunkCount());
+        job.setPageCount(result.pageCount());
+        job.setLanguage(result.language());
         jobs.save(job);
     }
 

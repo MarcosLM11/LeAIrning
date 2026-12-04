@@ -6,14 +6,34 @@ public class EventDTOs {
 
     public record SourceRegistered(
             UUID sourceId,
+            UUID notebookId,
             String contentType
+    ) {
+    }
+
+    public record IngestionStarted(
+            UUID sourceId,
+            UUID notebookId,
+            String pipelineVersion
+    ) {
+    }
+
+    public record IngestionProgress(
+            UUID sourceId,
+            IngestionStage stage,
+            int percent
     ) {
     }
 
     public record DocumentParsed(
             UUID sourceId,
+            UUID notebookId,
             String contentKey,
-            int chunkCount
+            String contentSha256,
+            int chunkCount,
+            int pageCount,
+            String language,
+            String pipelineVersion
     ) {
     }
 
