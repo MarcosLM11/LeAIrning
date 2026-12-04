@@ -160,6 +160,13 @@ Tomado de `source-service`. Sin Spring Modulith.
 - Los errores que un reintento no arregla lanzan una excepción propia no reintentable; el resto se reintenta con espera exponencial en topics de reintento (`@RetryableTopic`), nunca bloqueando la partición (ver `IngestionListener`).
 - Lo que no se puede procesar va a `<topic>.dlt` sin modificar el mensaje.
 
+### Descargar direcciones del usuario
+
+Tomado de `ingestion-service` (`UrlFetcher`).
+
+- Cliente HTTP con `InetAddressFilter.externalAddresses()` de Spring Boot: filtra al resolver, también en cada redirección.
+- Sin proxy del sistema, redirecciones seguidas a mano con límite, tamaño y tiempo máximos.
+
 ## 12. Pruebas
 
 | Fichero | Qué levanta | Qué simula | Qué cubre |
@@ -384,7 +391,7 @@ Deuda técnica (no copiar):
 
 ## 17. Pendiente en `source-service`
 
-- Solo tipos `FILE` y `TEXT`; faltan URL, YouTube, audio, vídeo e imagen.
+- Solo tipos `FILE`, `TEXT` y `URL`; faltan YouTube, audio, vídeo e imagen.
 - El relay del outbox solo admite una instancia: bloquear filas (`SKIP LOCKED`) antes de escalar.
 - No se guarda el motivo de un `IngestionFailed` ni hay reintento de una fuente `FAILED`.
 - Borrar un cuaderno no borra sus fuentes.
