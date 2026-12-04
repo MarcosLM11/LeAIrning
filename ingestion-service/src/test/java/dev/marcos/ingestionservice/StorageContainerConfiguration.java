@@ -7,7 +7,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 @TestConfiguration(proxyBeanMethods = false)
-class StorageContainerConfiguration {
+public class StorageContainerConfiguration {
 
     @Bean
     GenericContainer<?> storageContainer() {

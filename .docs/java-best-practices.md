@@ -6,7 +6,8 @@ Plataforma: Java 27, Spring Boot 4.2, Maven. Cada microservicio es un proyecto M
 
 ## 1. Estructura y nombres
 
-- Paquete raíz `dev.marcos.<servicio>` (`dev.marcos.userservice`), plano, salvo la seguridad cuando son varias clases: subpaquete `security`, como en `user-service`.
+- Paquete raíz `dev.marcos.<servicio>` (`dev.marcos.userservice`), que solo contiene la clase `Application`.
+- Un subpaquete por feature (`dev.marcos.sourceservice.outbox`), con sus clases sueltas, sin subpaquetes por capa.
 - Los tests siguen el paquete de la clase que prueban; así acceden a los métodos sin hacerlos públicos.
 - `Xxx` (entidad), `XxxRepository`, `XxxService`, `XxxController`, `XxxDTOs`, `XxxServiceApplication`.
 - Cada enum y cada excepción en su propio fichero, no anidados.
@@ -31,7 +32,7 @@ Controller → Service → Repository
 ## 4. DTOs
 
 - Records anidados en `XxxDTOs`: `XxxRequest` y `XxxResponse`.
-- Se importan por su tipo anidado (`import dev.marcos.userservice.UserDTOs.UserResponse;`) para no escribir el prefijo.
+- Se importan por su tipo anidado (`import dev.marcos.userservice.user.UserDTOs.UserResponse;`) para no escribir el prefijo.
 - Conversión con métodos estáticos: `XxxResponse.toResponse(entidad)` y `XxxRequest.toXxx(request)`.
 - Validación con Bean Validation en el request (`@NotBlank`, `@Email`) y `@Valid` en el controlador.
 - La identidad (`sub`, `username`, `email`) se toma del token, nunca del cuerpo: `UserRequest.toUser(request, jwt)`.
