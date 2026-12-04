@@ -49,6 +49,20 @@ class UrlFetcherTest {
         assertEquals(base + "/page", content.baseUrl());
     }
 
+    @Test
+    void identifiesItself() {
+        server.createContext("/agent", exchange -> {
+            var bytes = exchange.getRequestHeaders().getFirst("User-Agent").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+
+        var content = local.fetch(base + "/agent");
+
+        assertEquals("LeAIrning/0.1", new String(content.bytes(), StandardCharsets.UTF_8));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/inside", "/loop", "/huge", "/missing"})
     void failsPermanently(String path) {

@@ -169,6 +169,7 @@ Tomado de `source-service`. Sin Spring Modulith.
 Tomado de `ingestion-service` (`UrlFetcher`).
 
 - Cliente HTTP con `InetAddressFilter.externalAddresses()` de Spring Boot: filtra al resolver, también en cada redirección.
+- `User-Agent` propio: algunas webs (Wikipedia) responden 403 al de la librería HTTP.
 - Sin proxy del sistema, redirecciones seguidas a mano con límite, tamaño y tiempo máximos.
 - El código ajeno (JavaScript) corre en un contenedor aparte y el navegador no conecta solo: cada petición se descarga con el mismo cliente filtrado (`PageRenderer`).
 

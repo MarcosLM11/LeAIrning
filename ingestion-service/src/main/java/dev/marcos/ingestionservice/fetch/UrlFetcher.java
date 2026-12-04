@@ -24,6 +24,8 @@ import java.util.Set;
 @Component
 public class UrlFetcher {
 
+    // Some sites, Wikipedia among them, answer 403 to the default agent of HTTP libraries.
+    private static final String USER_AGENT = "LeAIrning/0.1";
     private static final int MAX_BYTES = 25 * 1024 * 1024;
     private static final int MAX_REDIRECTS = 5;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
@@ -50,7 +52,8 @@ public class UrlFetcher {
                 .withCustomizer(builder -> builder
                         .setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE))
                         .disableAutomaticRetries()
-                        .disableCookieManagement())
+                        .disableCookieManagement()
+                        .setUserAgent(USER_AGENT))
                 .build(settings);
         this.maxBytes = maxBytes;
     }

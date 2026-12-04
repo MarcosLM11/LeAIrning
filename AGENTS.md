@@ -39,7 +39,7 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 `ingestion-service` has no security: only actuator (`health`, `deadletters`) listens, on port 9085 bound to `127.0.0.1`. Pending work is listed in `.docs/java-best-practices.md` §18.
 
 - Consumes `SourceRegistered` (`leairning.source.events.v1`): PDF, DOCX, plain text, Markdown, HTML and web addresses. The declared content type is checked against the bytes.
-- URLs are downloaded by `UrlFetcher`, which only reaches public addresses, and the original is stored under `sources/`. Pages that are nearly empty without JavaScript are rendered in the `browser` container.
+- URLs are downloaded by `UrlFetcher`, which only reaches public addresses and identifies itself as `LeAIrning/0.1`, and the original is stored under `sources/`. Pages that are nearly empty without JavaScript are rendered in the `browser` container.
 - Writes the chunks to MinIO under `parsed/` and publishes `DocumentParsed` or `IngestionFailed` (`leairning.ingestion.events.v1`); `IngestionStarted` and `IngestionProgress` go to `leairning.ingestion.progress.v1`. Events carry no CloudEvents headers: the type travels in the `type` field.
 - `PermanentIngestionException` is not retried; other failures go through non-blocking retry topics (`leairning.source.events.v1-retry-<n>`, about 26 minutes in total). What fails ends in `leairning.source.events.v1.dlt`; `POST /actuator/deadletters` replays it.
 - Jobs (idempotent by source, file hash and pipeline version) and every failed attempt are stored in `ingestion_db`. Bump `PIPELINE_VERSION` when extraction or chunking changes.
