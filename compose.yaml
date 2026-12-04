@@ -78,6 +78,15 @@ services:
       ollama:
         condition: service_healthy
 
+  # OpenTelemetry Collector, Prometheus, Tempo, Loki and Grafana in one: http://localhost:3000.
+  observability:
+    image: grafana/otel-lgtm:0.42.0
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - observability-data:/data
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     command: start-dev --import-realm
@@ -105,3 +114,4 @@ volumes:
   db-data:
   storage-data:
   model-data:
+  observability-data:

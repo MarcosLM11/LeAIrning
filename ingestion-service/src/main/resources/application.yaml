@@ -24,6 +24,18 @@ spring:
       max-poll-records: 1
 
 management:
+  otlp:
+    metrics:
+      export:
+        url: ${OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}
   server:
     port: 9085
     address: ${MANAGEMENT_ADDRESS:127.0.0.1}

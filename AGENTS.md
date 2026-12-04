@@ -22,6 +22,7 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | Kafka (`compose.yaml`) | 9092 |
 | Chromium (`compose.yaml`, renders web pages) | 3100 |
 | Ollama (`compose.yaml`, local chat model) | 11434 |
+| Grafana (`compose.yaml`, observability) | 3000 (OTLP 4318) |
 
 ## Security
 
@@ -51,13 +52,13 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 
 ## Repository layout
 
-- `compose.yaml`: PostgreSQL, Redis, Mailpit, MinIO, Kafka, Chromium, Ollama and Keycloak for local development. Its default passwords are public.
+- `compose.yaml`: PostgreSQL, Redis, Mailpit, MinIO, Kafka, Chromium, Ollama, observability (Grafana, Prometheus, Tempo, Loki) and Keycloak for local development. Its default passwords are public.
 - `keycloak/realm.json`: realm, `leairning-bff` client, roles, scopes and audience mappers.
 - `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`, `notebook_db`, `source_db`, `ingestion_db`).
 
 ## Commands
 
-Start PostgreSQL, Redis, MinIO, Kafka, Chromium, Ollama and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
+Start PostgreSQL, Redis, MinIO, Kafka, Chromium, Ollama, observability and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
 
 ```bash
 docker compose up -d
@@ -79,6 +80,8 @@ Run inside a module directory:
 mvn test              # integration tests need Docker
 mvn spring-boot:run   # needs compose running; chat-service also needs Ollama and source-service needs notebook-service (see each application.yaml)
 ```
+
+Every service sends metrics and traces over OTLP to the `observability` container (`OTLP_ENDPOINT`; sampling with `TRACING_SAMPLING`, 100 % by default). Browse them in Grafana (http://localhost:3000).
 
 ## Rules
 

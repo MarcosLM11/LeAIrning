@@ -86,6 +86,7 @@ Controller → Service → Repository
 - Un worker sin API pública no lleva resource server.
 - En local, `compose.yaml` levanta un único PostgreSQL; cada base se declara en `postgres/init.sql` con `REVOKE CONNECT ... FROM PUBLIC`.
 - Los secretos que protegen datos guardados no tienen valor por defecto (`${SESSION_ENCRYPTION_KEY}`).
+- Observabilidad con `spring-boot-starter-opentelemetry`: métricas y trazas por OTLP a `${OTLP_ENDPOINT:http://localhost:4318}` (contenedor `observability`), muestreo `${TRACING_SAMPLING:1.0}`; bajarlo fuera de local.
 
 ## 8. Seguridad
 
