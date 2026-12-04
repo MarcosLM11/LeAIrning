@@ -21,6 +21,8 @@
         <aws-sdk.version>2.59.16</aws-sdk.version>
         <tika.version>4.0.0</tika.version>
         <jsoup.version>1.24.1</jsoup.version>
+        <readability4j.version>1.0.8</readability4j.version>
+        <playwright.version>1.65.2</playwright.version>
     </properties>
 
     <dependencies>
@@ -59,6 +61,16 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-tika-document-reader</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>net.dankito.readability4j</groupId>
+            <artifactId>readability4j</artifactId>
+            <version>${readability4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>${playwright.version}</version>
         </dependency>
         <dependency>
             <groupId>org.jsoup</groupId>

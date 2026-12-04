@@ -47,6 +47,30 @@ class DocumentExtractorTest {
         assertThrows(PermanentIngestionException.class, () -> extract("not a zip".getBytes(), DOCX));
     }
 
+    @Test
+    void rejectsContentThatIsNotWhatItDeclares() throws IOException {
+        var docx = docx("text");
+
+        assertThrows(PermanentIngestionException.class, () -> extract(docx, "text/plain"));
+        assertThrows(PermanentIngestionException.class, () -> extract(docx, "application/pdf"));
+        assertThrows(PermanentIngestionException.class, () -> extract("%PDF-1.7".getBytes(), "text/html"));
+        assertThrows(PermanentIngestionException.class, () -> extract(new byte[] {1, 0, 2}, "text/plain"));
+    }
+
+    @Test
+    void keepsTheArticleAndDropsWhatSurroundsIt() {
+        var paragraph = "<p>" + "The article explains, with detail, how plants use light. ".repeat(5) + "</p>";
+        var html = "<html><head><title>Plants</title></head><body><div class='sidebar'><a href='/a'>Buy now</a></div>"
+                + "<div class='content'>" + paragraph.repeat(3) + "</div>"
+                + "<div class='comments'><p>First!</p></div></body></html>";
+
+        var text = extract(html.getBytes(StandardCharsets.UTF_8), "text/html");
+
+        assertTrue(text.contains("how plants use light"), text);
+        assertFalse(text.contains("Buy now"), text);
+        assertFalse(text.contains("First!"), text);
+    }
+
     private String extract(byte[] bytes, String contentType) {
         return extractor.extract(new SourceContent(bytes, contentType, null)).documents().getFirst().getText();
     }

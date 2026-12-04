@@ -30,6 +30,17 @@ public class IngestionStorage {
         }
     }
 
+    public void writeSource(UUID id, SourceContent content) {
+        try {
+            client.putObject(
+                    request -> request.bucket(bucket).key("sources/" + id).contentType(content.contentType()),
+                    RequestBody.fromBytes(content.bytes())
+            );
+        } catch (SdkException e) {
+            throw new StorageException(e);
+        }
+    }
+
     public String writeParsed(UUID id, String version, String jsonl) {
         var key = "parsed/" + id + "/v" + version + ".jsonl";
         try {

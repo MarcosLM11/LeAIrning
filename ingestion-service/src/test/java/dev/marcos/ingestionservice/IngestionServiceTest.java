@@ -44,9 +44,12 @@ class IngestionServiceTest {
     @Mock
     private UrlFetcher fetcher;
 
+    @Mock
+    private PageRenderer renderer;
+
     @Test
     void writesOneChunkPerPageWithItsNumber() throws IOException {
-        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher, renderer);
         when(storage.readSource(id)).thenReturn(PdfFiles.withPages("First page", "Second page", ""));
         when(storage.writeParsed(eq(id), anyString(), anyString())).thenReturn("key");
 
@@ -66,7 +69,7 @@ class IngestionServiceTest {
 
     @Test
     void rejectsFileWithoutText() throws IOException {
-        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher, renderer);
         when(storage.readSource(id)).thenReturn(PdfFiles.withPages(""));
 
         assertThrows(PermanentIngestionException.class,
@@ -75,7 +78,7 @@ class IngestionServiceTest {
 
     @Test
     void rejectsUnsupportedContentTypeWithoutReadingIt() {
-        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher, renderer);
 
         assertThrows(PermanentIngestionException.class,
                 () -> service.ingest(new SourceRegistered(id, notebookId, "image/png", null)));
@@ -84,7 +87,7 @@ class IngestionServiceTest {
 
     @Test
     void treatsCorruptPdfAsPermanent() {
-        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher, renderer);
         when(storage.readSource(id)).thenReturn("not a pdf".getBytes());
 
         var failure = assertThrows(PermanentIngestionException.class,
@@ -94,7 +97,7 @@ class IngestionServiceTest {
 
     @Test
     void leavesStorageOutageRetryableAndRecordsIt() {
-        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher, renderer);
         var outage = new StorageException(new IllegalStateException("down"));
         when(storage.readSource(id)).thenThrow(outage);
 
@@ -105,36 +108,51 @@ class IngestionServiceTest {
 
     @Test
     void doesNotParseAgainAnAlreadyIngestedFile() {
-        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher);
+        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher, renderer);
         var job = IngestionJob.builder()
                 .contentKey("key")
                 .contentSha256("sha")
                 .chunkCount(3)
                 .pageCount(4)
                 .language("es")
-                .pipelineVersion("2")
+                .pipelineVersion("3")
                 .build();
         when(storage.readSource(id)).thenReturn("same file".getBytes());
         when(journal.succeededJob(eq(id), anyString())).thenReturn(Optional.of(job));
 
         var parsed = service.ingest(new SourceRegistered(id, notebookId, "application/pdf", null));
 
-        assertEquals(new DocumentParsed(id, notebookId, "key", "sha", 3, 4, "es", "2"), parsed);
+        assertEquals(new DocumentParsed(id, notebookId, "key", "sha", 3, 4, "es", "3"), parsed);
         verifyNoInteractions(publisher);
         verify(storage, never()).writeParsed(eq(id), anyString(), anyString());
     }
 
     @Test
-    void downloadsUrlSourcesInsteadOfReadingTheStorage() {
-        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher);
+    void keepsTheDownloadedOriginalAndDoesNotRenderAReadablePage() {
+        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher, renderer);
         var url = "https://example.org";
-        when(fetcher.fetch(url)).thenReturn(new SourceContent("<p>Hello</p>".getBytes(), "text/html", url));
+        var page = new SourceContent(("<p>" + "Hello world. ".repeat(30) + "</p>").getBytes(), "text/html", url);
+        when(fetcher.fetch(url)).thenReturn(page);
         when(storage.writeParsed(eq(id), anyString(), anyString())).thenReturn("key");
 
         var parsed = service.ingest(new SourceRegistered(id, notebookId, null, url));
 
         assertNull(parsed.pageCount());
-        assertEquals(1, parsed.chunkCount());
+        verify(storage).writeSource(id, page);
         verify(storage, never()).readSource(id);
+        verifyNoInteractions(renderer);
+    }
+
+    @Test
+    void rendersAPageThatIsEmptyWithoutJavaScript() {
+        var service = new IngestionService(storage, mapper, journal, publisher, languages, new DocumentExtractor(), fetcher, renderer);
+        var url = "https://example.org";
+        when(fetcher.fetch(url)).thenReturn(new SourceContent("<div id='app'></div>".getBytes(), "text/html", url));
+        when(renderer.render(url)).thenReturn(new SourceContent("<p>Drawn by a script</p>".getBytes(), "text/html", url));
+        when(storage.writeParsed(eq(id), anyString(), anyString())).thenReturn("key");
+
+        var parsed = service.ingest(new SourceRegistered(id, notebookId, null, url));
+
+        assertEquals(1, parsed.chunkCount());
     }
 }

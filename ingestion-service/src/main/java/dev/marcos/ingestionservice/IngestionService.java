@@ -29,6 +29,7 @@ public class IngestionService {
     private final LanguageIdentifier languages;
     private final DocumentExtractor extractor;
     private final UrlFetcher fetcher;
+    private final PageRenderer renderer;
 
     public DocumentParsed ingest(SourceRegistered event) {
         var sourceId = event.sourceId();
@@ -45,7 +46,7 @@ public class IngestionService {
 
             publisher.publishProgress(sourceId, new IngestionStarted(sourceId, event.notebookId(), IngestionJournal.PIPELINE_VERSION));
             progress(sourceId, IngestionStage.DOWNLOADED);
-            var extraction = extractor.extract(content);
+            var extraction = extract(content, event.url() != null);
             var chunks = chunk(extraction);
             progress(sourceId, IngestionStage.CHUNKED);
             var jsonl = chunks.stream()
@@ -92,13 +93,24 @@ public class IngestionService {
 
     private SourceContent content(SourceRegistered event) {
         if (event.url() != null) {
-            return fetcher.fetch(event.url());
+            var download = fetcher.fetch(event.url());
+            storage.writeSource(event.sourceId(), download);
+            return download;
         }
 
         if (!extractor.supports(event.contentType())) {
             throw new PermanentIngestionException("Unsupported content type: " + event.contentType());
         }
         return new SourceContent(storage.readSource(event.sourceId()), event.contentType(), null);
+    }
+
+    private Extraction extract(SourceContent content, boolean downloaded) {
+        var extraction = extractor.extract(content);
+
+        if (!downloaded || !extractor.isHtml(content.contentType()) || !extractor.isNearlyEmpty(extraction)) {
+            return extraction;
+        }
+        return extractor.extract(renderer.render(content.baseUrl()));
     }
 
     private List<Chunk> chunk(Extraction extraction) {

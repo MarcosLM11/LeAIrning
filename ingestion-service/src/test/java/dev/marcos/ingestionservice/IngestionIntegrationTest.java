@@ -149,7 +149,7 @@ class IngestionIntegrationTest {
             // It fails again, so its result is announced a second time.
             await().atMost(Duration.ofSeconds(30)).until(() -> collect(consumer, failed, failures) == 2);
         }
-        var chunks = storage.getObjectAsBytes(request -> request.bucket(BUCKET).key("parsed/" + parsed + "/v2.jsonl"));
+        var chunks = storage.getObjectAsBytes(request -> request.bucket(BUCKET).key("parsed/" + parsed + "/v3.jsonl"));
         assertTrue(chunks.asUtf8String().contains("Hello ingestion"));
     }
 

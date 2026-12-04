@@ -33,6 +33,8 @@ management:
         include: health,deadletters
 
 leairning:
+  browser:
+    url: ${BROWSER_URL:ws://localhost:3100/}
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9100}
     access-key: ${STORAGE_ACCESS_KEY:minioadmin}

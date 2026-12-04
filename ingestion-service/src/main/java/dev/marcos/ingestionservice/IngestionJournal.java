@@ -11,7 +11,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class IngestionJournal {
 
-    static final String PIPELINE_VERSION = "2";
+    static final String PIPELINE_VERSION = "3";
     private final IngestionJobRepository jobs;
     private final IngestionErrorRepository errors;
 
