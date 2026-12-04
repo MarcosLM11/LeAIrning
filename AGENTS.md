@@ -21,6 +21,7 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | Mailpit (`compose.yaml`, local mail) | 8025 |
 | Kafka (`compose.yaml`) | 9092 |
 | Chromium (`compose.yaml`, renders web pages) | 3100 |
+| Ollama (`compose.yaml`, local chat model) | 11434 |
 
 ## Security
 
@@ -50,19 +51,21 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 
 ## Repository layout
 
-- `compose.yaml`: PostgreSQL, Redis, Mailpit, MinIO, Kafka, Chromium and Keycloak for local development. Its default passwords are public.
+- `compose.yaml`: PostgreSQL, Redis, Mailpit, MinIO, Kafka, Chromium, Ollama and Keycloak for local development. Its default passwords are public.
 - `keycloak/realm.json`: realm, `leairning-bff` client, roles, scopes and audience mappers.
 - `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`, `notebook_db`, `source_db`, `ingestion_db`).
 
 ## Commands
 
-Start PostgreSQL, Redis, MinIO, Kafka, Chromium and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
+Start PostgreSQL, Redis, MinIO, Kafka, Chromium, Ollama and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
 
 ```bash
 docker compose up -d
 ```
 
 Keycloak requires a verified email before the first login, and asks for the password after the link is opened. Read the mail in Mailpit (http://localhost:8025). `docker compose down -v` recreates databases and realm, deleting all data.
+
+`ollama-pull` downloads the chat model (`lfm3:1.7b`, about 1.1 GB; override with `OLLAMA_CHAT_MODEL`) on the first start and exits.
 
 `api-gateway` encrypts its sessions and does not start without a key:
 

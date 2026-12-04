@@ -25,7 +25,7 @@ spring:
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       chat:
-        model: ${OLLAMA_CHAT_MODEL:qwen3:8b}
+        model: ${OLLAMA_CHAT_MODEL:lfm3:1.7b}
 
 management:
   endpoints:
