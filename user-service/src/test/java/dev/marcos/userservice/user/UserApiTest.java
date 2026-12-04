@@ -151,6 +151,20 @@ class UserApiTest {
     }
 
     @Test
+    void rejectsPictureUrlThatDoesNotFit() throws Exception {
+        when(service.getUser(id)).thenReturn(Optional.of(existingUser()));
+        var body = "{\"pictureUrl\":\"%s\"}".formatted("x".repeat(256));
+
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(URL + "/{id}", id).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verify(service, never()).createUser(any());
+        verify(service, never()).updateUser(any(), any());
+    }
+
+    @Test
     void forbidsAccessToOtherProfiles() throws Exception {
         var other = User.builder().id(id).subject("someone-else").build();
         when(service.getUser(id)).thenReturn(Optional.of(other));

@@ -1,5 +1,6 @@
 package dev.marcos.userservice.user;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -50,7 +51,7 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<UserResponse> createUser(@AuthenticationPrincipal Jwt jwt, @RequestBody UserRequest request) {
+    public ResponseEntity<UserResponse> createUser(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UserRequest request) {
         var profile = UserRequest.toUser(request, jwt);
         if (profile.getUsername() == null || profile.getEmail() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The token has no username or email");
@@ -64,7 +65,7 @@ public class UserController {
     public ResponseEntity<UserResponse> updateUser(
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID id,
-            @RequestBody UserRequest request) {
+            @Valid @RequestBody UserRequest request) {
         return ResponseEntity.of(
                 service.updateUser(id, UserRequest.toUser(request, jwt)).map(UserResponse::toResponse)
         );

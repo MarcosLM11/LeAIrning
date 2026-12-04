@@ -1,5 +1,6 @@
 package dev.marcos.userservice.user;
 
+import jakarta.validation.constraints.Size;
 import lombok.Builder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import java.time.Instant;
@@ -27,9 +28,8 @@ public class UserDTOs {
     }
 
     public record UserRequest(
-            String pictureUrl
+            @Size(max = 255) String pictureUrl
     ) {
-        // Identity comes from the token, never from the request body.
         public static User toUser(UserRequest request, Jwt jwt) {
             return User.builder()
                     .subject(jwt.getSubject())
