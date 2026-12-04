@@ -18,3 +18,7 @@ REVOKE CONNECT ON DATABASE notebook_db FROM PUBLIC;
 CREATE USER source_service PASSWORD 'source_service';
 CREATE DATABASE source_db OWNER source_service;
 REVOKE CONNECT ON DATABASE source_db FROM PUBLIC;
+
+CREATE USER ingestion_service PASSWORD 'ingestion_service';
+CREATE DATABASE ingestion_db OWNER ingestion_service;
+REVOKE CONNECT ON DATABASE ingestion_db FROM PUBLIC;

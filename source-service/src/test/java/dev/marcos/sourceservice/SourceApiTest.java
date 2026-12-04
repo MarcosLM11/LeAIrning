@@ -2,6 +2,8 @@ package dev.marcos.sourceservice;
 
 import dev.marcos.sourceservice.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -54,6 +56,17 @@ class SourceApiTest {
 
     private static RequestPostProcessor scope(String scope) {
         return jwt().authorities(new SimpleGrantedAuthority("SCOPE_" + scope));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file:///etc/passwd", "ftp://example.org/a", "https://user:secret@example.org", "nonsense"})
+    void rejectsAddressesThatAreNotPublicWebPages(String address) throws Exception {
+        mvc.perform(post("/api/v1/notebooks/{id}/sources", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"type":"URL","name":"page","url":"%s"}
+                                """.formatted(address)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

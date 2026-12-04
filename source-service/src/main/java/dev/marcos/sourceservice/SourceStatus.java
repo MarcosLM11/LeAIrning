@@ -3,5 +3,7 @@ package dev.marcos.sourceservice;
 public enum SourceStatus {
 
     PENDING_UPLOAD,
-    REGISTERED
+    REGISTERED,
+    INDEXING,
+    FAILED
 }

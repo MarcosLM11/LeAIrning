@@ -21,6 +21,12 @@ spring:
     hibernate:
       ddl-auto: update
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: source-service.status
+      auto-offset-reset: earliest
+
   http:
     clients:
       connect-timeout: 2s

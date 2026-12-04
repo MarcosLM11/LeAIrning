@@ -40,6 +40,23 @@ services:
     volumes:
       - storage-data:/data
 
+  kafka:
+    image: apache/kafka:4.1.0
+    ports:
+      - "127.0.0.1:9092:9092"
+
+  # Renders pages that need JavaScript. Alone in its network: it runs code from other sites.
+  browser:
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    command: /bin/sh -c "npx -y playwright@1.65.2 run-server --port 3000 --host 0.0.0.0"
+    user: pwuser
+    working_dir: /home/pwuser
+    init: true
+    ports:
+      - "127.0.0.1:3100:3000"
+    networks:
+      - browser
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     command: start-dev --import-realm
@@ -59,6 +76,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+networks:
+  browser:
 
 volumes:
   db-data:

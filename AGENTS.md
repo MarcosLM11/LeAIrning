@@ -13,22 +13,35 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | `chat-service` | 8082 |
 | `notebook-service` | 8083 |
 | `source-service` | 8084 |
+| `ingestion-service` | 8085 (actuator 9085, local only) |
 | MinIO (`compose.yaml`, source files) | 9100 |
 | Keycloak (`compose.yaml`) | 9000 |
 | PostgreSQL (`compose.yaml`) | 5432 |
 | Redis (`compose.yaml`, gateway sessions) | 6379 |
 | Mailpit (`compose.yaml`, local mail) | 8025 |
+| Kafka (`compose.yaml`) | 9092 |
+| Chromium (`compose.yaml`, renders web pages) | 3100 |
 
 ## Security
 
-Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gateway` is the backend for frontend (`oauth2Login`, `TokenRelay`); the other services are stateless JWT resource servers. Each service keeps its rules in its own `SecurityConfig`, validates its audience and checks resource ownership against the `sub` claim.
+Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gateway` is the backend for frontend (`oauth2Login`, `TokenRelay`); `ingestion-service` is a Kafka worker without a public API; the other services are stateless JWT resource servers. Each service keeps its rules in its own `SecurityConfig`, validates its audience and checks resource ownership against the `sub` claim.
 
 - `user-service`: security classes live in the `security` package. Profiles are readable and editable only by their owner or the `admin` realm role; listing needs `admin`; `GET /api/v1/users/me` returns the caller's profile. `username` and `email` come from the token. Unverified emails are rejected.
 - `chat-service`: needs the `chat` scope; conversations are private to their `sub`.
 - `notebook-service`: reading needs the `notebooks:read` scope and writing `notebooks:write`; notebooks are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Unverified emails are rejected; security classes live in the `security` package.
-- `source-service`: reading needs the `sources:read` scope and writing `sources:write`; sources are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Listing and registering first ask `notebook-service`, with the caller's token, whether the notebook is theirs. Files are uploaded to MinIO with a presigned URL. Unverified emails are rejected; security classes live in the `security` package.
+- `source-service`: reading needs the `sources:read` scope and writing `sources:write`; sources are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Listing and registering first ask `notebook-service`, with the caller's token, whether the notebook is theirs. Files are uploaded to MinIO with a presigned URL. Confirming an upload, or creating a `TEXT` (its content is also written to MinIO) or `URL` source, stores `SourceRegistered` in an outbox that a scheduled relay sends to Kafka; `DocumentParsed` moves the source to `INDEXING` and `IngestionFailed` to `FAILED`. Unverified emails are rejected; security classes live in the `security` package.
 - `api-gateway`: `/api/**` answers 401 without a session; logout (`POST /logout` with the `X-XSRF-TOKEN` header) also ends the Keycloak session; sessions and tokens are stored encrypted in Redis.
 - No user has the `admin` role by default.
+
+## Ingestion
+
+`ingestion-service` has no security: only actuator (`health`, `deadletters`) listens, on port 9085 bound to `127.0.0.1`. Pending work is listed in `.docs/java-best-practices.md` §18.
+
+- Consumes `SourceRegistered` (`leairning.source.events.v1`): PDF, DOCX, plain text, Markdown, HTML and web addresses. The declared content type is checked against the bytes.
+- URLs are downloaded by `UrlFetcher`, which only reaches public addresses, and the original is stored under `sources/`. Pages that are nearly empty without JavaScript are rendered in the `browser` container.
+- Writes the chunks to MinIO under `parsed/` and publishes `DocumentParsed` or `IngestionFailed` (`leairning.ingestion.events.v1`); `IngestionStarted` and `IngestionProgress` go to `leairning.ingestion.progress.v1`. Events carry no CloudEvents headers: the type travels in the `type` field.
+- `PermanentIngestionException` is not retried; other failures go through non-blocking retry topics (`leairning.source.events.v1-retry-<n>`, about 26 minutes in total). What fails ends in `leairning.source.events.v1.dlt`; `POST /actuator/deadletters` replays it.
+- Jobs (idempotent by source, file hash and pipeline version) and every failed attempt are stored in `ingestion_db`. Bump `PIPELINE_VERSION` when extraction or chunking changes.
 
 ## Documentation
 
@@ -37,13 +50,13 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 
 ## Repository layout
 
-- `compose.yaml`: PostgreSQL, Redis, Mailpit, MinIO and Keycloak for local development. Its default passwords are public.
+- `compose.yaml`: PostgreSQL, Redis, Mailpit, MinIO, Kafka, Chromium and Keycloak for local development. Its default passwords are public.
 - `keycloak/realm.json`: realm, `leairning-bff` client, roles, scopes and audience mappers.
-- `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`, `notebook_db`, `source_db`).
+- `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`, `notebook_db`, `source_db`, `ingestion_db`).
 
 ## Commands
 
-Start PostgreSQL, Redis, MinIO and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
+Start PostgreSQL, Redis, MinIO, Kafka, Chromium and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
 
 ```bash
 docker compose up -d

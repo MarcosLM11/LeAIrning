@@ -1,69 +1,75 @@
 package dev.marcos.sourceservice;
 
-import io.minio.BucketExistsArgs;
-import io.minio.CopyObjectArgs;
-import io.minio.GetPresignedObjectUrlArgs;
-import io.minio.Http;
-import io.minio.MakeBucketArgs;
-import io.minio.MinioClient;
-import io.minio.RemoveObjectArgs;
-import io.minio.SourceObject;
-import io.minio.StatObjectArgs;
-import io.minio.errors.ErrorResponseException;
-import io.minio.errors.MinioException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import java.time.Duration;
 import java.util.OptionalLong;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Component
 public class SourceStorage {
 
-    private static final int UPLOAD_MINUTES = 15;
+    private static final Duration UPLOAD_TTL = Duration.ofMinutes(15);
 
-    private final MinioClient client;
+    private final S3Client client;
+    private final S3Presigner presigner;
     private final String bucket;
 
-    public SourceStorage(MinioClient client, @Value("${leairning.storage.bucket}") String bucket) {
+    public SourceStorage(S3Client client, S3Presigner presigner, @Value("${leairning.storage.bucket}") String bucket) {
         this.client = client;
+        this.presigner = presigner;
         this.bucket = bucket;
     }
 
     public void createBucketIfMissing() {
         run(() -> {
-            if (!client.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
-                client.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+            try {
+                client.headBucket(request -> request.bucket(bucket));
+            } catch (NoSuchBucketException _) {
+                client.createBucket(request -> request.bucket(bucket));
             }
             return null;
         });
     }
 
     public String uploadUrl(UUID id) {
-        return run(() -> client.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
-                .method(Http.Method.PUT)
-                .bucket(bucket)
-                .object(uploadKey(id))
-                .expiry(UPLOAD_MINUTES, TimeUnit.MINUTES)
-                .build()));
+        return run(() -> presigner.presignPutObject(presign -> presign
+                        .signatureDuration(UPLOAD_TTL)
+                        .putObjectRequest(request -> request.bucket(bucket).key(uploadKey(id))))
+                .url()
+                .toString());
+    }
+
+    public void writeText(UUID id, String text) {
+        run(() -> client.putObject(
+                request -> request.bucket(bucket).key(fileKey(id)).contentType("text/plain; charset=utf-8"),
+                RequestBody.fromString(text)
+        ));
     }
 
     public OptionalLong promoteUpload(UUID id) {
         return run(() -> {
             try {
-                client.copyObject(CopyObjectArgs.builder()
-                        .bucket(bucket)
-                        .object(fileKey(id))
-                        .source(SourceObject.builder().bucket(bucket).object(uploadKey(id)).build())
-                        .build());
-            } catch (ErrorResponseException e) {
-                if ("NoSuchKey".equals(e.errorResponse().code())) {
+                client.copyObject(request -> request
+                        .sourceBucket(bucket)
+                        .sourceKey(uploadKey(id))
+                        .destinationBucket(bucket)
+                        .destinationKey(fileKey(id)));
+            } catch (S3Exception e) {
+                if ("NoSuchKey".equals(e.awsErrorDetails().errorCode())) {
                     return OptionalLong.empty();
                 }
                 throw e;
             }
-            var copy = client.statObject(StatObjectArgs.builder().bucket(bucket).object(fileKey(id)).build());
-            return OptionalLong.of(copy.size());
+            var copy = client.headObject(request -> request.bucket(bucket).key(fileKey(id)));
+            return OptionalLong.of(copy.contentLength());
         });
     }
 
@@ -74,13 +80,20 @@ public class SourceStorage {
     public void deleteAll(UUID id) {
         delete(uploadKey(id));
         delete(fileKey(id));
+        deleteParsed(id);
+    }
+
+    private void deleteParsed(UUID id) {
+        run(() -> {
+            client.listObjectsV2Paginator(request -> request.bucket(bucket).prefix("parsed/" + id + "/"))
+                    .contents()
+                    .forEach(object -> delete(object.key()));
+            return null;
+        });
     }
 
     private void delete(String key) {
-        run(() -> {
-            client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(key).build());
-            return null;
-        });
+        run(() -> client.deleteObject(request -> request.bucket(bucket).key(key)));
     }
 
     private static String uploadKey(UUID id) {
@@ -91,16 +104,11 @@ public class SourceStorage {
         return "sources/" + id;
     }
 
-    private static <T> T run(StorageCall<T> call) {
+    private static <T> T run(Supplier<T> call) {
         try {
-            return call.run();
-        } catch (MinioException e) {
+            return call.get();
+        } catch (SdkException e) {
             throw new StorageException(e);
         }
-    }
-
-    private interface StorageCall<T> {
-
-        T run() throws MinioException;
     }
 }

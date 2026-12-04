@@ -1,6 +1,6 @@
 # Java best practices
 
-Prácticas, estilo y formato tomados de `user-service`, `chat-service`, `notebook-service`, `source-service` y `api-gateway`, como referencia para futuros microservicios.
+Prácticas, estilo y formato tomados de `user-service`, `chat-service`, `notebook-service`, `source-service`, `ingestion-service` y `api-gateway`, como referencia para futuros microservicios.
 
 Plataforma: Java 27, Spring Boot 4.2, Maven. Cada microservicio es un proyecto Maven independiente.
 
@@ -37,6 +37,7 @@ Controller → Service → Repository
 - La identidad (`sub`, `username`, `email`) se toma del token, nunca del cuerpo: `UserRequest.toUser(request, jwt)`.
 - La respuesta no expone datos sensibles como `password`.
 - `@Builder` en records con muchos campos.
+- Los eventos de Kafka, como records anidados en `EventDTOs` (ver `ingestion-service`).
 - Reglas que cruzan varios campos con métodos `@AssertTrue` en el request (ver `SourceDTOs`).
 - `@JsonInclude(NON_NULL)` cuando un campo solo va en algunas respuestas (contenido en el detalle, URL de subida al crear).
 - Actualización parcial (`PATCH`) con un record propio, `XxxUpdateRequest`, y `toChanges(request)`: los campos `null` no cambian. En el servicio, un `setIfPresent(valor, entidad::setX)` por campo (ver `NotebookService`).
@@ -80,7 +81,8 @@ Controller → Service → Repository
 - `application.yaml`.
 - Datasource con variables de entorno y valores locales por defecto: `${DB_URL:...}`, `${DB_USERNAME:...}`, `${DB_PASSWORD:...}`. Los valores por defecto son solo para desarrollo.
 - Una base de datos y un usuario por servicio (`user_db` / `user_service`).
-- Actuator expone solo `health`.
+- Actuator expone solo `health`. Si un servicio sin seguridad expone operaciones (`deadletters` en `ingestion-service`), actuator escucha en un puerto propio solo en `127.0.0.1`.
+- Un worker sin API pública no lleva resource server.
 - En local, `compose.yaml` levanta un único PostgreSQL; cada base se declara en `postgres/init.sql` con `REVOKE CONNECT ... FROM PUBLIC`.
 - Los secretos que protegen datos guardados no tienen valor por defecto (`${SESSION_ENCRYPTION_KEY}`).
 
@@ -141,12 +143,31 @@ Tomado de `source-service` (`NotebookClient`).
 
 Tomado de `source-service` (`SourceStorage`).
 
-- MinIO con `io.minio:minio`. Con Maven hay que declarar además `com.squareup.okhttp3:okhttp-jvm`.
+- MinIO a través del AWS SDK (`software.amazon.awssdk:s3`, versión con su `bom`). No usar `io.minio`.
+- `S3Client` y `S3Presigner` con `endpointOverride`, región `us-east-1` y *path style* (ver `StorageConfig`).
 - Los ficheros no pasan por la API: el cliente sube con una URL prefirmada `PUT` de 15 minutos.
 - Se sube a `uploads/` y al confirmar se copia a la clave final, para que la URL aún válida no reemplace un fichero confirmado.
 - Al confirmar se comprueba el tamaño de la copia; si no coincide, se borra y responde 409.
 - Al borrar, primero los objetos y después la fila, para poder reintentar.
-- La excepción comprobada del cliente se envuelve en `StorageException` (502 desde el advice).
+- La excepción del SDK (`SdkException`) se envuelve en `StorageException` (502 desde el advice).
+
+### Eventos (outbox manual)
+
+Tomado de `source-service`. Sin Spring Modulith.
+
+- Quien guarda en base de datos y publica escribe el cambio y un `OutboxEvent` en la misma transacción (`SourceRegistrar`); `OutboxRelay` lo envía y lo borra.
+- El consumidor es idempotente: cambia el estado con un único `update` condicionado al estado anterior.
+- La clave del mensaje es el id del agregado. No se usan cabeceras CloudEvents (§9.5 del documento de arquitectura no se aplica): cuando un topic lleva varios tipos, el tipo va en el campo `type` del JSON.
+- Los errores que un reintento no arregla lanzan una excepción propia no reintentable; el resto se reintenta con espera exponencial en topics de reintento (`@RetryableTopic`), nunca bloqueando la partición (ver `IngestionListener`).
+- Lo que no se puede procesar va a `<topic>.dlt` sin modificar el mensaje.
+
+### Descargar direcciones del usuario
+
+Tomado de `ingestion-service` (`UrlFetcher`).
+
+- Cliente HTTP con `InetAddressFilter.externalAddresses()` de Spring Boot: filtra al resolver, también en cada redirección.
+- Sin proxy del sistema, redirecciones seguidas a mano con límite, tamaño y tiempo máximos.
+- El código ajeno (JavaScript) corre en un contenedor aparte y el navegador no conecta solo: cada petición se descarga con el mismo cliente filtrado (`PageRenderer`).
 
 ## 12. Pruebas
 
@@ -164,15 +185,80 @@ Tomado de `source-service` (`SourceStorage`).
 - En el gateway se simula `ClientRegistrationRepository`; no se levanta Keycloak.
 - `TestXxxServiceApplication` arranca la aplicación en local con ese contenedor.
 - No conservar el `contextLoads` generado si el test de integración ya levanta el contexto.
+- Kafka de test como `KafkaContainer` con `@ServiceConnection`; los resultados se leen con un consumidor del `ConsumerFactory`.
+- Un worker tiene `XxxIntegrationTest` (evento de entrada y de salida) en lugar de `XxxApiIntegrationTest`.
 
 ## 13. Formato
 
 - Indentación de 4 espacios y llave de apertura en la misma línea.
 - Imports sin comodines, salvo que el IDE indique otra cosa.
-- Cadenas de llamadas y parámetros de records en varias líneas cuando mejora la lectura.
+- Cadenas de llamadas y parámetros de records en varias líneas cuando mejora la lectura (para el interior de las funciones, ver «Cuerpo de las funciones»).
 - Línea en blanco después de la llave de apertura de la clase.
 - JSON en tests con text blocks (`"""`).
 - Código y nombres en inglés.
+- Sin comentarios en el código, salvo en casos muy puntuales: el código se explica con sus nombres.
+
+### Cuerpo de las funciones
+
+Tomado de `IngestionService`, `SourceRegistrar` y `DeadLetterReplay`.
+
+- Una línea en blanco separa los bloques lógicos: preparación, comprobaciones, trabajo y resultado.
+- Las variables iniciales van juntas, con una línea en blanco antes del `try` o del bucle que las usa.
+- Línea en blanco antes y después de un `if` que corta el flujo (`return` o `throw`) en medio de la función. El `return` final puede ir pegado al último `if`.
+- Un objeto que se construye en varias líneas (`var result = new DocumentParsed(`) va separado por una línea en blanco antes y después.
+- Los pasos seguidos de una misma tarea van juntos, sin líneas en blanco entre ellos.
+- Una llamada o una condición se deja en una sola línea aunque sea larga. Se parten las cadenas (`stream`, builders) y los constructores con muchos argumentos.
+- Las funciones de dos o tres sentencias no necesitan líneas en blanco.
+
+```java
+public DocumentParsed ingest(SourceRegistered event) {
+    var sourceId = event.sourceId();
+    String hash = null;
+
+    try {
+        var file = storage.readSource(sourceId);
+        hash = sha256(file);
+        var done = journal.succeededJob(sourceId, hash);
+
+        if (done.isPresent()) {
+            return stored(event, done.get());
+        }
+
+        publisher.publishProgress(sourceId, new IngestionStarted(sourceId, event.notebookId(), IngestionJournal.PIPELINE_VERSION));
+        progress(sourceId, IngestionStage.DOWNLOADED);
+        var chunks = chunk(file);
+
+        var result = new DocumentParsed(
+                sourceId,
+                event.notebookId(),
+                ...
+        );
+
+        journal.succeeded(hash, result);
+        return result;
+    } catch (RuntimeException e) {
+        journal.failed(sourceId, hash, e);
+        throw e;
+    }
+}
+```
+
+```java
+private List<Chunk> chunk(byte[] file) {
+    List<Chunk> chunks;
+
+    try {
+        chunks = split(file);
+    } catch (RuntimeException e) {
+        throw new PermanentIngestionException("The PDF cannot be read", e);
+    }
+
+    if (chunks.isEmpty()) {
+        throw new PermanentIngestionException("The file has no extractable text");
+    }
+    return chunks;
+}
+```
 
 ### Anotaciones de entidad
 
@@ -309,11 +395,40 @@ Deuda técnica (no copiar):
 
 ## 17. Pendiente en `source-service`
 
-- Solo tipos `FILE` y `TEXT`; faltan URL, YouTube, audio, vídeo e imagen.
-- Sin eventos: Kafka y outbox llegan con `ingestion-service`.
+- Solo tipos `FILE`, `TEXT` y `URL`; faltan YouTube, audio, vídeo e imagen.
+- El relay del outbox solo admite una instancia: bloquear filas (`SKIP LOCKED`) antes de escalar.
+- No se guarda el motivo de un `IngestionFailed` ni hay reintento de una fuente `FAILED`.
 - Borrar un cuaderno no borra sus fuentes.
-- La URL prefirmada no restringe tamaño ni `Content-Type`, y no se valida el tipo real del fichero.
+- La URL prefirmada no restringe tamaño ni `Content-Type`; el tipo real lo comprueba `ingestion-service`, no la confirmación de la subida.
+- No consume `IngestionStarted` ni `IngestionProgress`, así que no hay estado `EXTRACTING`; `READY` espera a `knowledge-service`.
+- No publica `SourceReindexRequested` ni `SourceDeletionRequested`.
 - No se puede pedir otra URL de subida cuando caduca.
 - Una subida posterior al borrado deja un objeto huérfano: falta una regla de caducidad sobre `uploads/`.
 - Sin deduplicación por `sha256`.
+- `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
+
+## 18. Pendiente en `ingestion-service`
+
+Funcionalidades (ver el documento de arquitectura, §7.9):
+
+| Funcionalidad | Fase | Depende de |
+|---|---|---|
+| Troceado por estructura (títulos y secciones), solape de 64 tokens y chunks padre-hijo | Siguiente; obliga a reindexar si se hace tarde | Nada |
+| `sectionPath` en los metadatos de cada chunk | Siguiente | Troceado por estructura |
+| Limpieza de guiones de fin de línea | MVP | Nada |
+| Compresión `zstd` del JSONL | MVP | Nada |
+| PPTX, XLSX y EPUB | MVP | `source-service` ya admite el fichero |
+| OCR de imágenes y PDF escaneados | Posterior | Límite de concurrencia (`@ConcurrencyLimit`) |
+| YouTube, audio y vídeo con transcripción | Posterior | Tipos nuevos en `source-service` |
+| Consumir `SourceReindexRequested` | Posterior | Que `source-service` lo publique |
+
+Sin comprobar:
+
+- El flujo completo con `source-service` y `ingestion-service` arrancados contra `compose.yaml`, incluido el contenedor `browser` y webs públicas reales.
+
+Deuda técnica (no copiar):
+
+- El navegador solo hace peticiones `GET`: las webs que cargan su contenido con `POST` pueden quedar vacías.
+- El contenedor `browser` no activa el sandbox de Chromium y conserva salida a la red: endurecerlo antes de un despliegue real.
+- El consumidor supone que `leairning.source.events.v1` solo lleva `SourceRegistered`: filtrar por un campo `type` antes de añadir otro evento.
 - `ddl-auto: update` es temporal: pasar a Flyway con `validate` antes de tener datos que conservar.
