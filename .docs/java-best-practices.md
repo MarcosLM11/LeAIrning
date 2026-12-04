@@ -150,6 +150,14 @@ Tomado de `source-service` (`SourceStorage`).
 - Al borrar, primero los objetos y después la fila, para poder reintentar.
 - La excepción del SDK (`SdkException`) se envuelve en `StorageException` (502 desde el advice).
 
+### Eventos (outbox manual)
+
+Tomado de `source-service`. Sin Spring Modulith.
+
+- Quien guarda en base de datos y publica escribe el cambio y un `OutboxEvent` en la misma transacción (`SourceRegistrar`); `OutboxRelay` lo envía y lo borra.
+- El consumidor es idempotente: cambia el estado con un único `update` condicionado al estado anterior.
+- La clave del mensaje es el id del agregado y el tipo va en la cabecera `ce_type`.
+
 ## 12. Pruebas
 
 | Fichero | Qué levanta | Qué simula | Qué cubre |
@@ -312,7 +320,8 @@ Deuda técnica (no copiar):
 ## 17. Pendiente en `source-service`
 
 - Solo tipos `FILE` y `TEXT`; faltan URL, YouTube, audio, vídeo e imagen.
-- Sin eventos: Kafka y outbox llegan con `ingestion-service`.
+- El relay del outbox solo admite una instancia: bloquear filas (`SKIP LOCKED`) antes de escalar.
+- No se guarda el motivo de un `IngestionFailed` ni hay reintento de una fuente `FAILED`.
 - Borrar un cuaderno no borra sus fuentes.
 - La URL prefirmada no restringe tamaño ni `Content-Type`, y no se valida el tipo real del fichero.
 - No se puede pedir otra URL de subida cuando caduca.
