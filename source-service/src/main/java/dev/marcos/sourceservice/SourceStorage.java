@@ -72,6 +72,16 @@ public class SourceStorage {
     public void deleteAll(UUID id) {
         delete(uploadKey(id));
         delete(fileKey(id));
+        deleteParsed(id);
+    }
+
+    public void deleteParsed(UUID id) {
+        run(() -> {
+            client.listObjectsV2Paginator(request -> request.bucket(bucket).prefix("parsed/" + id + "/"))
+                    .contents()
+                    .forEach(object -> delete(object.key()));
+            return null;
+        });
     }
 
     private void delete(String key) {

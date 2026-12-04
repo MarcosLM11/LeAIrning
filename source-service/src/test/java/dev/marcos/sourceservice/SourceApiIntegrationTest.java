@@ -1,21 +1,32 @@
 package dev.marcos.sourceservice;
 
 import com.jayway.jsonpath.JsonPath;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -40,6 +51,18 @@ class SourceApiIntegrationTest {
 
     @Autowired
     private SourceRepository repository;
+
+    @Autowired
+    private KafkaTemplate<String, String> kafka;
+
+    @Autowired
+    private ConsumerFactory<Object, Object> consumers;
+
+    @Autowired
+    private S3Client s3;
+
+    @Value("${leairning.storage.bucket}")
+    private String bucket;
 
     @MockitoBean
     private NotebookClient notebooks;
@@ -83,8 +106,31 @@ class SourceApiIntegrationTest {
         mvc.perform(get("/api/v1/notebooks/{id}/sources", notebookId))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
 
+        try (var consumer = consumers.createConsumer("test", "test")) {
+            consumer.subscribe(List.of(KafkaConfig.SOURCE_TOPIC));
+            var event = KafkaTestUtils.getSingleRecord(consumer, KafkaConfig.SOURCE_TOPIC, Duration.ofSeconds(30));
+            assertEquals(id.toString(), event.key());
+            assertEquals(id.toString(), JsonPath.read((String) event.value(), "$.sourceId"));
+            assertEquals("SourceRegistered",
+                    new String(event.headers().lastHeader("ce_type").value(), StandardCharsets.UTF_8));
+        }
+
+        var parsedKey = "parsed/" + id + "/v1.jsonl";
+        s3.putObject(request -> request.bucket(bucket).key(parsedKey), RequestBody.fromString("{}"));
+        var parsed = new ProducerRecord<>(KafkaConfig.INGESTION_TOPIC, id.toString(), """
+                {"sourceId":"%s","contentKey":"%s","chunkCount":1}
+                """.formatted(id, parsedKey));
+        parsed.headers().add("ce_type", "DocumentParsed".getBytes(StandardCharsets.UTF_8));
+        kafka.send(parsed).join();
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> repository.findById(id).orElseThrow().getStatus() == SourceStatus.INDEXING);
+        mvc.perform(post(COMPLETE, id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INDEXING"));
+
         mvc.perform(delete(URL, id)).andExpect(status().isNoContent());
         mvc.perform(get(URL, id)).andExpect(status().isNotFound());
+        assertEquals(0, s3.listObjectsV2(request -> request.bucket(bucket).prefix("parsed/" + id)).keyCount());
     }
 
     private static void upload(String url, String body) throws IOException, InterruptedException {
