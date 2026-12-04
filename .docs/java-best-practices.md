@@ -37,6 +37,7 @@ Controller → Service → Repository
 - La identidad (`sub`, `username`, `email`) se toma del token, nunca del cuerpo: `UserRequest.toUser(request, jwt)`.
 - La respuesta no expone datos sensibles como `password`.
 - `@Builder` en records con muchos campos.
+- Los eventos de Kafka, como records anidados en `EventDTOs` (ver `ingestion-service`).
 - Reglas que cruzan varios campos con métodos `@AssertTrue` en el request (ver `SourceDTOs`).
 - `@JsonInclude(NON_NULL)` cuando un campo solo va en algunas respuestas (contenido en el detalle, URL de subida al crear).
 - Actualización parcial (`PATCH`) con un record propio, `XxxUpdateRequest`, y `toChanges(request)`: los campos `null` no cambian. En el servicio, un `setIfPresent(valor, entidad::setX)` por campo (ver `NotebookService`).
@@ -141,12 +142,13 @@ Tomado de `source-service` (`NotebookClient`).
 
 Tomado de `source-service` (`SourceStorage`).
 
-- MinIO con `io.minio:minio`. Con Maven hay que declarar además `com.squareup.okhttp3:okhttp-jvm`.
+- MinIO a través del AWS SDK (`software.amazon.awssdk:s3`, versión con su `bom`). No usar `io.minio`.
+- `S3Client` y `S3Presigner` con `endpointOverride`, región `us-east-1` y *path style* (ver `StorageConfig`).
 - Los ficheros no pasan por la API: el cliente sube con una URL prefirmada `PUT` de 15 minutos.
 - Se sube a `uploads/` y al confirmar se copia a la clave final, para que la URL aún válida no reemplace un fichero confirmado.
 - Al confirmar se comprueba el tamaño de la copia; si no coincide, se borra y responde 409.
 - Al borrar, primero los objetos y después la fila, para poder reintentar.
-- La excepción comprobada del cliente se envuelve en `StorageException` (502 desde el advice).
+- La excepción del SDK (`SdkException`) se envuelve en `StorageException` (502 desde el advice).
 
 ## 12. Pruebas
 

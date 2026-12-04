@@ -13,11 +13,13 @@ Java 27, Spring Boot 4.2, Maven. Each microservice is an independent Maven proje
 | `chat-service` | 8082 |
 | `notebook-service` | 8083 |
 | `source-service` | 8084 |
+| `ingestion-service` | 8085 |
 | MinIO (`compose.yaml`, source files) | 9100 |
 | Keycloak (`compose.yaml`) | 9000 |
 | PostgreSQL (`compose.yaml`) | 5432 |
 | Redis (`compose.yaml`, gateway sessions) | 6379 |
 | Mailpit (`compose.yaml`, local mail) | 8025 |
+| Kafka (`compose.yaml`) | 9092 |
 
 ## Security
 
@@ -28,6 +30,7 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 - `notebook-service`: reading needs the `notebooks:read` scope and writing `notebooks:write`; notebooks are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Unverified emails are rejected; security classes live in the `security` package.
 - `source-service`: reading needs the `sources:read` scope and writing `sources:write`; sources are private to their `sub`, and someone else's answers 404 (204 on delete, without deleting). Listing and registering first ask `notebook-service`, with the caller's token, whether the notebook is theirs. Files are uploaded to MinIO with a presigned URL. Unverified emails are rejected; security classes live in the `security` package.
 - `api-gateway`: `/api/**` answers 401 without a session; logout (`POST /logout` with the `X-XSRF-TOKEN` header) also ends the Keycloak session; sessions and tokens are stored encrypted in Redis.
+- `ingestion-service`: Kafka worker without a public API or security; only `health` is exposed. It consumes `SourceRegistered` (PDF only), writes the chunks to MinIO under `parsed/` and publishes `DocumentParsed` or `IngestionFailed`.
 - No user has the `admin` role by default.
 
 ## Documentation
@@ -37,13 +40,13 @@ Keycloak is the identity provider (realm `leairning`, see `keycloak/`). `api-gat
 
 ## Repository layout
 
-- `compose.yaml`: PostgreSQL, Redis, Mailpit, MinIO and Keycloak for local development. Its default passwords are public.
+- `compose.yaml`: PostgreSQL, Redis, Mailpit, MinIO, Kafka and Keycloak for local development. Its default passwords are public.
 - `keycloak/realm.json`: realm, `leairning-bff` client, roles, scopes and audience mappers.
-- `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`, `notebook_db`, `source_db`).
+- `postgres/init.sql`: databases and users (`keycloak`, `user_db`, `chat_db`, `notebook_db`, `source_db`, `ingestion_db`).
 
 ## Commands
 
-Start PostgreSQL, Redis, MinIO and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
+Start PostgreSQL, Redis, MinIO, Kafka and Keycloak from the repository root. `postgres/init.sql` (one database per service) only runs on a new volume, and `keycloak/realm.json` is only imported when the realm does not exist yet:
 
 ```bash
 docker compose up -d
