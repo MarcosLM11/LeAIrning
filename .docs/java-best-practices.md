@@ -107,6 +107,7 @@ Controller → Service → Repository
 
 - `oauth2Login`, `TokenRelay`, CSRF con `CsrfConfigurer::spa` y logout también en Keycloak.
 - `/api/**` sin sesión responde 401 y no se guarda en la caché de peticiones. También responde 401, e invalida la sesión, cuando el token ya no se puede refrescar.
+- Un servicio que no responde da 502 (`UnavailableServiceAdvice`), como entre servicios.
 - El realm no rota los refresh tokens (`revokeRefreshToken: false`): las peticiones concurrentes refrescan a la vez.
 - Sesión y tokens en Redis (`HttpSessionOAuth2AuthorizedClientRepository`), cifrados por un `RedisSerializer` propio.
 
