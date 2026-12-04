@@ -22,8 +22,6 @@ spring:
       auto-offset-reset: earliest
       # One file at a time, so a slow one does not exceed the poll interval for a whole batch.
       max-poll-records: 1
-    producer:
-      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
 
 management:
   endpoints:

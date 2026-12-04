@@ -8,6 +8,10 @@ import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
@@ -18,18 +22,61 @@ public class IngestionService {
 
     private final IngestionStorage storage;
     private final JsonMapper mapper;
+    private final IngestionJournal journal;
 
     public DocumentParsed ingest(SourceRegistered event) {
-        if (!"application/pdf".equals(event.contentType())) {
-            throw new IllegalArgumentException("Unsupported content type: " + event.contentType());
+        String hash = null;
+
+        try {
+            if (!"application/pdf".equals(event.contentType())) {
+                throw new PermanentIngestionException("Unsupported content type: " + event.contentType());
+            }
+
+            var file = storage.readSource(event.sourceId());
+            hash = sha256(file);
+            var done = journal.succeededJob(event.sourceId(), hash);
+
+            if (done.isPresent()) {
+                return new DocumentParsed(event.sourceId(), done.get().getContentKey(), done.get().getChunkCount());
+            }
+
+            var chunks = chunk(file);
+            var jsonl = chunks.stream()
+                    .map(mapper::writeValueAsString)
+                    .collect(Collectors.joining("\n"));
+
+            var key = storage.writeParsed(event.sourceId(), jsonl);
+            journal.succeeded(event.sourceId(), hash, key, chunks.size());
+            return new DocumentParsed(event.sourceId(), key, chunks.size());
+
+        } catch (RuntimeException e) {
+            journal.failed(event.sourceId(), hash, e);
+            throw e;
         }
-        var pdf = new ByteArrayResource(storage.readSource(event.sourceId()));
-        // The reader pads words with spaces to mimic the page layout, which wastes tokens.
-        var pages = new PagePdfDocumentReader(pdf).get()
+    }
+
+    private List<Chunk> chunk(byte[] file) {
+        List<Chunk> chunks;
+
+        try {
+            chunks = split(file);
+        } catch (RuntimeException e) {
+            throw new PermanentIngestionException("The PDF cannot be read", e);
+        }
+
+        if (chunks.isEmpty()) {
+            throw new PermanentIngestionException("The file has no extractable text");
+        }
+        return chunks;
+    }
+
+    private List<Chunk> split(byte[] file) {
+        var pages = new PagePdfDocumentReader(new ByteArrayResource(file)).get()
                 .stream()
                 .map(page -> page.mutate().text(page.getText().replaceAll("[ \\t]+", " ").strip()).build())
                 .toList();
-        var chunks = TokenTextSplitter.builder()
+
+        return TokenTextSplitter.builder()
                 .withChunkSize(CHUNK_TOKENS)
                 .build()
                 .apply(pages)
@@ -40,13 +87,13 @@ public class IngestionService {
                         (Integer) document.getMetadata().get(PagePdfDocumentReader.METADATA_START_PAGE_NUMBER)
                 ))
                 .toList();
-        if (chunks.isEmpty()) {
-            throw new IllegalArgumentException("The file has no extractable text");
+    }
+
+    private static String sha256(byte[] file) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
-        var jsonl = chunks.stream()
-                .map(mapper::writeValueAsString)
-                .collect(Collectors.joining("\n"));
-        var key = storage.writeParsed(event.sourceId(), jsonl);
-        return new DocumentParsed(event.sourceId(), key, chunks.size());
     }
 }

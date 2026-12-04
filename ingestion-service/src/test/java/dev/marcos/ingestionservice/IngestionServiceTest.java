@@ -9,11 +9,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
+import java.util.Optional;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,9 +29,12 @@ class IngestionServiceTest {
     @Mock
     private IngestionStorage storage;
 
+    @Mock
+    private IngestionJournal journal;
+
     @Test
     void writesOneChunkPerPageWithItsNumber() throws IOException {
-        var service = new IngestionService(storage, mapper);
+        var service = new IngestionService(storage, mapper, journal);
         when(storage.readSource(id)).thenReturn(PdfFiles.withPages("First page", "Second page"));
         when(storage.writeParsed(eq(id), anyString())).thenReturn("key");
 
@@ -45,19 +50,53 @@ class IngestionServiceTest {
 
     @Test
     void rejectsFileWithoutText() throws IOException {
-        var service = new IngestionService(storage, mapper);
+        var service = new IngestionService(storage, mapper, journal);
         when(storage.readSource(id)).thenReturn(PdfFiles.withPages(""));
 
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(PermanentIngestionException.class,
                 () -> service.ingest(new SourceRegistered(id, "application/pdf")));
     }
 
     @Test
     void rejectsUnsupportedContentTypeWithoutReadingIt() {
-        var service = new IngestionService(storage, mapper);
+        var service = new IngestionService(storage, mapper, journal);
 
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(PermanentIngestionException.class,
                 () -> service.ingest(new SourceRegistered(id, "text/plain")));
         verifyNoInteractions(storage);
+    }
+
+    @Test
+    void treatsCorruptPdfAsPermanent() {
+        var service = new IngestionService(storage, mapper, journal);
+        when(storage.readSource(id)).thenReturn("not a pdf".getBytes());
+
+        var failure = assertThrows(PermanentIngestionException.class,
+                () -> service.ingest(new SourceRegistered(id, "application/pdf")));
+        verify(journal).failed(eq(id), anyString(), eq(failure));
+    }
+
+    @Test
+    void leavesStorageOutageRetryableAndRecordsIt() {
+        var service = new IngestionService(storage, mapper, journal);
+        var outage = new StorageException(new IllegalStateException("down"));
+        when(storage.readSource(id)).thenThrow(outage);
+
+        assertThrows(StorageException.class,
+                () -> service.ingest(new SourceRegistered(id, "application/pdf")));
+        verify(journal).failed(id, null, outage);
+    }
+
+    @Test
+    void doesNotParseAgainAnAlreadyIngestedFile() {
+        var service = new IngestionService(storage, mapper, journal);
+        var job = IngestionJob.builder().contentKey("key").chunkCount(3).build();
+        when(storage.readSource(id)).thenReturn("same file".getBytes());
+        when(journal.succeededJob(eq(id), anyString())).thenReturn(Optional.of(job));
+
+        var parsed = service.ingest(new SourceRegistered(id, "application/pdf"));
+
+        assertEquals(new DocumentParsed(id, "key", 3), parsed);
+        verify(storage, never()).writeParsed(eq(id), anyString());
     }
 }

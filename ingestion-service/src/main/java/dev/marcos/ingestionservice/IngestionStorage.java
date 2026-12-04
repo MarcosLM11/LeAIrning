@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import java.util.UUID;
 
 @Component
@@ -22,6 +23,8 @@ public class IngestionStorage {
         try {
             return client.getObjectAsBytes(request -> request.bucket(bucket).key("sources/" + id))
                     .asByteArray();
+        } catch (NoSuchKeyException e) {
+            throw new PermanentIngestionException("The file does not exist", e);
         } catch (SdkException e) {
             throw new StorageException(e);
         }
