@@ -14,3 +14,7 @@ REVOKE CONNECT ON DATABASE chat_db FROM PUBLIC;
 CREATE USER notebook_service PASSWORD 'notebook_service';
 CREATE DATABASE notebook_db OWNER notebook_service;
 REVOKE CONNECT ON DATABASE notebook_db FROM PUBLIC;
+
+CREATE USER source_service PASSWORD 'source_service';
+CREATE DATABASE source_db OWNER source_service;
+REVOKE CONNECT ON DATABASE source_db FROM PUBLIC;

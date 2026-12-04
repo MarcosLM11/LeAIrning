@@ -87,6 +87,15 @@
             "included.custom.audience": "notebook-service",
             "access.token.claim": "true"
           }
+        },
+        {
+          "name": "audience-source-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "source-service",
+            "access.token.claim": "true"
+          }
         }
       ]
     }
@@ -174,6 +183,13 @@
           }
         }
       ]
+    },
+    {
+      "name": "sources:read",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true"
+      }
     },
     {
       "name": "sources:write",
@@ -820,6 +836,7 @@
     "organization",
     "notebooks:read",
     "notebooks:write",
+    "sources:read",
     "sources:write",
     "chat",
     "studio",

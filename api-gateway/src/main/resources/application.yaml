@@ -19,7 +19,7 @@ spring:
             provider: keycloak
             client-id: leairning-bff
             client-secret: ${BFF_CLIENT_SECRET:leairning-bff-secret}
-            scope: openid,profile,notebooks:read,notebooks:write,sources:write,chat,studio,learning
+            scope: openid,profile,notebooks:read,notebooks:write,sources:read,sources:write,chat,studio,learning
         provider:
           keycloak:
             issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9000/realms/leairning}
@@ -39,6 +39,13 @@ spring:
               uri: ${CHAT_SERVICE_URL:http://localhost:8082}
               predicates:
                 - Path=/api/v1/chat/**
+              filters:
+                - TokenRelay=
+            # Before notebook-service, whose path also matches the sources of a notebook.
+            - id: source-service
+              uri: ${SOURCE_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/sources/**,/api/v1/notebooks/*/sources/**
               filters:
                 - TokenRelay=
             - id: notebook-service

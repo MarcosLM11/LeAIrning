@@ -9,6 +9,7 @@ Plataforma: Java 27, Spring Boot 4.2, Maven. Cada microservicio es un proyecto M
 - Paquete raíz `dev.marcos.<servicio>` (`dev.marcos.userservice`), plano, salvo la seguridad cuando son varias clases: subpaquete `security`, como en `user-service`.
 - Los tests siguen el paquete de la clase que prueban; así acceden a los métodos sin hacerlos públicos.
 - `Xxx` (entidad), `XxxRepository`, `XxxService`, `XxxController`, `XxxDTOs`, `XxxServiceApplication`.
+- Cada enum y cada excepción en su propio fichero, no anidados.
 
 ## 2. Capas
 
