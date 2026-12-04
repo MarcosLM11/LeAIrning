@@ -2,6 +2,7 @@ package dev.marcos.notebookservice.notebook;
 
 import dev.marcos.notebookservice.JwtRequests;
 import dev.marcos.notebookservice.TestcontainersConfiguration;
+import dev.marcos.notebookservice.event.KafkaConfig;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,8 +10,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,7 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.kafka.consumer.auto-offset-reset=earliest")
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, JwtRequests.class})
 class NotebookApiIntegrationTest {
@@ -35,6 +40,9 @@ class NotebookApiIntegrationTest {
 
     @Autowired
     private NotebookRepository repository;
+
+    @Autowired
+    private ConsumerFactory<Object, Object> consumers;
 
     private final RequestPostProcessor stranger = jwt().jwt(token -> token
             .subject("stranger")
@@ -85,5 +93,13 @@ class NotebookApiIntegrationTest {
 
         mvc.perform(delete(URL + "/{id}", id)).andExpect(status().isNoContent());
         mvc.perform(get(URL + "/{id}", id)).andExpect(status().isNotFound());
+
+        try (var consumer = consumers.createConsumer("test", "test")) {
+            consumer.subscribe(List.of(KafkaConfig.NOTEBOOK_TOPIC));
+            var event = KafkaTestUtils.getSingleRecord(consumer, KafkaConfig.NOTEBOOK_TOPIC, Duration.ofSeconds(30));
+            assertEquals(id.toString(), event.key());
+            assertEquals("NotebookDeleted", JsonPath.read((String) event.value(), "$.type"));
+            assertEquals("user", JsonPath.read((String) event.value(), "$.ownerId"));
+        }
     }
 }

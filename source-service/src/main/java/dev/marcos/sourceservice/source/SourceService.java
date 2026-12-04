@@ -50,10 +50,12 @@ public class SourceService {
 
     // shortcut: an upload URL used after the delete leaves an orphan, add a bucket lifecycle rule on uploads/
     public void deleteSource(UUID id, String ownerId) {
-        repository.findByIdAndOwnerId(id, ownerId).ifPresent(source -> {
-            storage.deleteAll(source.getId());
-            repository.delete(source);
-        });
+        repository.findByIdAndOwnerId(id, ownerId).ifPresent(this::delete);
+    }
+
+    // shortcut: a source created while its notebook is being deleted survives, add a reconciliation job
+    public void notebookDeleted(UUID notebookId, String ownerId) {
+        repository.findAllByNotebookIdAndOwnerId(notebookId, ownerId).forEach(this::delete);
     }
 
     public void documentParsed(UUID id) {
@@ -70,6 +72,11 @@ public class SourceService {
         if (changed == 0 && !repository.existsById(id)) {
             storage.deleteAll(id);
         }
+    }
+
+    private void delete(Source source) {
+        storage.deleteAll(source.getId());
+        repository.delete(source);
     }
 
     private Optional<Source> confirm(Source source) {

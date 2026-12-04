@@ -157,7 +157,7 @@ Tomado de `source-service` (`SourceStorage`).
 
 Tomado de `source-service`. Sin Spring Modulith.
 
-- Quien guarda en base de datos y publica escribe el cambio y un `OutboxEvent` en la misma transacción (`SourceRegistrar`); `OutboxRelay` lo envía y lo borra.
+- Quien guarda en base de datos y publica escribe el cambio y un `OutboxEvent` en la misma transacción (`SourceRegistrar`, `NotebookService.deleteNotebook`); `OutboxRelay` lo envía y lo borra.
 - El consumidor es idempotente: cambia el estado con un único `update` condicionado al estado anterior.
 - La clave del mensaje es el id del agregado. No se usan cabeceras CloudEvents (§9.5 del documento de arquitectura no se aplica): cuando un topic lleva varios tipos, el tipo va en el campo `type` del JSON.
 - Los errores que un reintento no arregla lanzan una excepción propia no reintentable; el resto se reintenta con espera exponencial en topics de reintento (`@RetryableTopic`), nunca bloqueando la partición (ver `IngestionListener`).
@@ -386,9 +386,9 @@ Funcionalidades (ver el documento de arquitectura, §3.2 y §7.7):
 | Guardar una respuesta del chat como nota (F-NB-04) | Must | Notas y chat con citas |
 | Filtrar el listado por etiqueta | Sin prioridad propia | Nada |
 | Compartir con `OWNER`, `EDITOR` y `VIEWER` (F-NB-02) | Should | Nada |
-| Archivado y papelera de 30 días (F-NB-05) | Should | La saga de borrado espera a Kafka |
+| Archivado y papelera de 30 días (F-NB-05) | Should | La papelera; `NotebookDeleted` ya se publica |
 | Plantillas de cuaderno (F-NB-06) | Could | Nada |
-| Eventos de dominio y endpoint interno de permisos | Sin prioridad propia | Kafka y servicios que los consuman |
+| Resto de eventos de dominio (solo existe `NotebookDeleted`) y endpoint interno de permisos | Sin prioridad propia | Servicios que los consuman |
 
 Deuda técnica (no copiar):
 
@@ -400,7 +400,7 @@ Deuda técnica (no copiar):
 - Solo tipos `FILE`, `TEXT` y `URL`; faltan YouTube, audio, vídeo e imagen.
 - El relay del outbox solo admite una instancia: bloquear filas (`SKIP LOCKED`) antes de escalar.
 - No se guarda el motivo de un `IngestionFailed` ni hay reintento de una fuente `FAILED`.
-- Borrar un cuaderno no borra sus fuentes.
+- Una fuente creada mientras se borra su cuaderno queda huérfana: falta un job de reconciliación.
 - La URL prefirmada no restringe tamaño ni `Content-Type`; el tipo real lo comprueba `ingestion-service`, no la confirmación de la subida.
 - No consume `IngestionStarted` ni `IngestionProgress`, así que no hay estado `EXTRACTING`; `READY` espera a `knowledge-service`.
 - No publica `SourceReindexRequested` ni `SourceDeletionRequested`.

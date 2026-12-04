@@ -162,6 +162,21 @@ class SourceApiIntegrationTest {
         }
     }
 
+    @Test
+    void removesTheSourcesOfADeletedNotebook() throws Exception {
+        when(notebooks.exists(eq(notebookId), any())).thenReturn(true);
+        var id = UUID.fromString(create("""
+                {"type":"TEXT","name":"note","content":"bye"}
+                """));
+
+        kafka.send(KafkaConfig.NOTEBOOK_TOPIC, notebookId.toString(), """
+                {"type":"NotebookDeleted","notebookId":"%s","ownerId":"user"}
+                """.formatted(notebookId)).join();
+
+        await().atMost(Duration.ofSeconds(30)).until(() -> !repository.existsById(id));
+        assertEquals(0, s3.listObjectsV2(request -> request.bucket(bucket).prefix("sources/" + id)).keyCount());
+    }
+
     private String create(String body) throws Exception {
         var response = mvc.perform(post("/api/v1/notebooks/{id}/sources", notebookId)
                         .contentType(MediaType.APPLICATION_JSON)

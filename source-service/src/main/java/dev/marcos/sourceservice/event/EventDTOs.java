@@ -14,6 +14,14 @@ public class EventDTOs {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    public record NotebookEvent(
+            String type,
+            UUID notebookId,
+            String ownerId
+    ) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record IngestionResult(
             String type,
             UUID sourceId

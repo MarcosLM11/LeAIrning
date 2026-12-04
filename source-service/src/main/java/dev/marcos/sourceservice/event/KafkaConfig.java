@@ -15,6 +15,7 @@ public class KafkaConfig {
 
     public static final String SOURCE_TOPIC = "leairning.source.events.v1";
     public static final String INGESTION_TOPIC = "leairning.ingestion.events.v1";
+    public static final String NOTEBOOK_TOPIC = "leairning.notebook.events.v1";
 
     private static final long RETRY_MILLIS = 5000;
 
